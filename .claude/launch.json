@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "plugin-ui",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["--prefix", "plugin", "vite", "--config", "plugin/vite.config.ts", "--port", "5179", "--strictPort"],
+      "port": 5179
+    }
+  ]
+}

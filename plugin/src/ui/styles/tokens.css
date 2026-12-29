@@ -1,0 +1,155 @@
+/*
+ * Design tokens, two tiers.
+ *
+ * 1. Primitives (--c2f-*): the raw palette. NOT exposed as Tailwind utilities, so components cannot use them directly.
+ * 2. Semantic tokens (@theme): what components use. Tailwind turns each into utilities:
+ *      --background-color-surface → bg-surface
+ *      --text-color-muted         → text-muted
+ *      --border-color-default     → border-default
+ *      --text-body                → text-body (font size)
+ *
+ * Values come from the approved step-by-step designs; tokens.ts lists every name and its use.
+ * To retheme, change the primitives or re-point a semantic token; never hard-code hex values in components.
+ */
+
+:root {
+  /* Neutral */
+  --c2f-white: #ffffff;
+  --c2f-gray-25: #fbfbfb;
+  --c2f-gray-50: #f8f8f8;
+  --c2f-gray-100: #f3f3f3;
+  --c2f-gray-200: #e6e6e6;
+  --c2f-gray-300: #d4d4d4;
+  --c2f-gray-400: #a1a1a1;
+  --c2f-gray-500: #6f6f6f;
+  --c2f-gray-600: #525252;
+  --c2f-gray-900: #171717;
+  --c2f-black: #060606;
+
+  /* Brand blue */
+  --c2f-blue-50: #edf4ff;
+  --c2f-blue-200: #bedbff;
+  --c2f-blue-500: #056dff;
+  --c2f-blue-600: #0057d6;
+  --c2f-blue-700: #1447e6;
+  --c2f-blue-800: #193cb8;
+
+  /* Status */
+  --c2f-green-50: #ecfdf5;
+  --c2f-green-200: #a4f4cf;
+  --c2f-green-600: #009966;
+  --c2f-green-800: #006045;
+  --c2f-orange-50: #fff7ed;
+  --c2f-orange-200: #ffd6a7;
+  --c2f-orange-500: #fa8900;
+  --c2f-orange-700: #a65500;
+  --c2f-orange-900: #7e3a00;
+  --c2f-red-50: #fef2f2;
+  --c2f-red-200: #fecaca;
+  --c2f-red-600: #dc2626;
+  --c2f-red-700: #b91c1c;
+  --c2f-red-900: #7f1d1d;
+  --c2f-purple-600: #9810fa;
+
+  /* Welcome banner only */
+  --c2f-rust-600: #c4532a;
+  --c2f-glow: #f8e3ae;
+  --c2f-cream-50: #fffaf5;
+}
+
+@theme {
+  /* Drop Tailwind's default palette: only semantic tokens exist as colour utilities. */
+  --color-*: initial;
+  --color-white: var(--c2f-white);
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Typography scale (font-size / line-height) */
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-code: 13px;
+  --text-code--line-height: 18px;
+  --text-body: 14px;
+  --text-body--line-height: 20px;
+  --text-lead: 16px;
+  --text-lead--line-height: 24px;
+  --text-section: 18px;
+  --text-section--line-height: 24px;
+  --text-stat: 20px;
+  --text-stat--line-height: 28px;
+  --text-heading: 24px;
+  --text-heading--line-height: 32px;
+  --text-display: 36px;
+  --text-display--line-height: 44px;
+
+  /* Line heights, for aligning glyphs with a text row */
+  --leading-body: 20px;
+
+  /* Radius */
+  --radius-checkbox: 4px;
+  --radius-control-sm: 6px;
+  --radius-control: 8px;
+  --radius-card: 8px;
+  --radius-dialog: 12px;
+  --radius-pill: 999px;
+}
+
+@theme inline {
+  /* Backgrounds */
+  --background-color-canvas: var(--c2f-gray-25);
+  --background-color-surface: var(--c2f-white);
+  --background-color-header: var(--c2f-gray-50);
+  --background-color-subtle: var(--c2f-gray-100);
+  --background-color-strong: var(--c2f-black);
+  --background-color-brand: var(--c2f-blue-500);
+  --background-color-brand-hover: var(--c2f-blue-600);
+  --background-color-brand-subtle: var(--c2f-blue-50);
+  --background-color-success-subtle: var(--c2f-green-50);
+  --background-color-warning-subtle: var(--c2f-orange-50);
+  --background-color-danger: var(--c2f-red-600);
+  --background-color-danger-hover: var(--c2f-red-700);
+  --background-color-danger-subtle: var(--c2f-red-50);
+  --background-color-accent: var(--c2f-purple-600);
+  --background-color-track: var(--c2f-gray-200);
+  --background-color-welcome: var(--c2f-rust-600);
+  --background-color-on-welcome: var(--c2f-cream-50);
+  --background-color-scrim: rgb(0 0 0 / 0.4);
+
+  /* Text */
+  --text-color-default: var(--c2f-gray-900);
+  --text-color-subtle: var(--c2f-gray-600);
+  --text-color-muted: var(--c2f-gray-500);
+  --text-color-placeholder: var(--c2f-gray-500);
+  --text-color-disabled: var(--c2f-gray-400);
+  --text-color-on-brand: var(--c2f-white);
+  --text-color-on-strong: var(--c2f-white);
+  --text-color-on-welcome: var(--c2f-cream-50);
+  --text-color-brand: var(--c2f-blue-600);
+  --text-color-info: var(--c2f-blue-800);
+  --text-color-success: var(--c2f-green-600);
+  --text-color-success-strong: var(--c2f-green-800);
+  --text-color-warning: var(--c2f-orange-700);
+  --text-color-warning-strong: var(--c2f-orange-900);
+  --text-color-danger: var(--c2f-red-600);
+  --text-color-danger-strong: var(--c2f-red-900);
+
+  /* Borders */
+  --border-color-default: var(--c2f-gray-200);
+  --border-color-strong: var(--c2f-gray-300);
+  --border-color-hover: var(--c2f-gray-400);
+  --border-color-focus: var(--c2f-blue-500);
+  --border-color-edited: var(--c2f-blue-700);
+  --border-color-differs: var(--c2f-orange-500);
+  --border-color-info: var(--c2f-blue-200);
+  --border-color-success: var(--c2f-green-200);
+  --border-color-warning: var(--c2f-orange-200);
+  --border-color-danger: var(--c2f-red-200);
+  --border-color-danger-strong: var(--c2f-red-600);
+
+  /* Focus rings */
+  --ring-color-focus: var(--c2f-blue-500);
+  --outline-color-focus: var(--c2f-blue-500);
+}

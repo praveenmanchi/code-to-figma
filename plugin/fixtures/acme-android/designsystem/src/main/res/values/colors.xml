@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="primary">#FF1F5EFF</color>
+    <color name="primary_pressed">#FF1748CC</color>
+    <color name="on_primary">#FFFFFF</color>
+    <color name="on_surface">#18181B</color>
+    <color name="disabled">#611F5EFF</color>
+    <color name="brand_link">@color/primary</color>
+</resources>

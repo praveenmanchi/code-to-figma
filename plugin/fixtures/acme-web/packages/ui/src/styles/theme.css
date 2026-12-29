@@ -1,0 +1,14 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-primary: #1f5eff;
+  --color-surface: #ffffff;
+  --color-fg: #18181b;
+  --color-line: oklch(92% 0.004 286);
+  --radius-lg: 12px;
+}
+
+.dark {
+  --color-brand-primary: #6690ff;
+  --color-surface: #18181b;
+}

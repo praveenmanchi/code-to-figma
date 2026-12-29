@@ -1,0 +1,17 @@
+/* Start banner: a soft cream glow rising from the bottom edge. Colours come from tokens.css. */
+@layer components {
+  .welcome-backdrop { position: relative; overflow: hidden; isolation: isolate; }
+  .welcome-backdrop::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    left: 50%;
+    bottom: -56px;
+    width: min(560px, 90%);
+    height: 112px;
+    transform: translateX(-50%);
+    border-radius: 50%;
+    background-color: var(--c2f-glow);
+    filter: blur(18px);
+  }
+}

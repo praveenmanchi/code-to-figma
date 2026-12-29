@@ -1,0 +1,24 @@
+{
+  "name": "Code → Figma",
+  "id": "1717885503991087772",
+  "api": "1.0.0",
+  "main": "dist/code.js",
+  "ui": "dist/ui.html",
+  "editorType": [
+    "figma"
+  ],
+  "documentAccess": "dynamic-page",
+  "permissions": [
+    "teamlibrary",
+    "currentuser"
+  ],
+  "enablePrivatePluginApi": true,
+  "networkAccess": {
+    "allowedDomains": [
+      "https://api.figma.com",
+      "https://figma-alpha-api.s3.us-west-2.amazonaws.com",
+      "https://s3-us-west-2.amazonaws.com/figma-alpha-api/"
+    ],
+    "reasoning": "Reads components and variables of the library files you configure, and writes variable overrides when you choose Apply, via the Figma REST API. Rendered component previews returned by GET /v1/images are temporary links on Figma's image storage (figma-alpha-api.s3.us-west-2.amazonaws.com, or the older path-style s3-us-west-2.amazonaws.com/figma-alpha-api); the plugin downloads those PNGs to compare them with your code. No token is sent to these hosts."
+  }
+}

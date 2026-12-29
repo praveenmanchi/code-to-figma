@@ -1,0 +1,51 @@
+// Gives the previews the pictures of the web components of the scanned code folders.
+import { createContext, useContext, useEffect, useMemo, useReducer, useState } from 'react';
+import type { ReactNode } from 'react';
+import type { SnapshotPart } from '../../core/webrender/types';
+import type { SourceFile, SourceId } from '../../shared/types';
+import type { SpecBox } from '../lib/specRender';
+import { useApp } from '../state/AppContext';
+import type { CodeRun } from '../workflow/types';
+import { createRenderer } from './renderer';
+import type { Renderer, RenderState } from './renderer';
+
+interface Pictures {
+  readonly renderer: Renderer;
+  readonly filesOf: (source: SourceId) => readonly SourceFile[] | undefined;
+}
+
+const Ctx = createContext<Pictures | undefined>(undefined);
+
+/** Without `run`, everything is drawn from its values. */
+export function PicturesProvider({ run, children }: { run?: Parameters<typeof createRenderer>[0]; children: ReactNode }): JSX.Element {
+  const { state } = useApp();
+  const [renderer] = useState(() => (run ? createRenderer(run) : undefined));
+  const value = useMemo(() => renderer && {
+    renderer,
+    filesOf: (id: SourceId) => {
+      const found = state.sources.find((s) => s.id === id)?.state;
+      return found?.status === 'ready' ? found.files : undefined;
+    },
+  }, [renderer, state.sources]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export type PictureOf = (code: { readonly run?: CodeRun }) => RenderState | undefined;
+
+/** Undefined for code that cannot be run here: iOS, Android and folders without React. */
+export function usePictures(): PictureOf {
+  const pictures = useContext(Ctx);
+  const [, refresh] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => pictures?.renderer.subscribe(refresh), [pictures]);
+  return ({ run }) => {
+    const files = run && pictures?.filesOf(run.sourceId);
+    return files ? pictures?.renderer.get(files, run.request) : undefined;
+  };
+}
+
+/** The box with the real size of the component, once it has been run. */
+export function realBox(box: SpecBox, picture: RenderState | undefined): SpecBox {
+  return picture?.status === 'ready' ? { ...box, width: picture.snapshot.width, height: picture.snapshot.height } : box;
+}
+
+export type { RenderState, SnapshotPart };

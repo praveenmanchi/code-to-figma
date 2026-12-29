@@ -1,0 +1,6 @@
+node_modules/
+.DS_Store
+coverage/
+*.log
+.claude/settings.local.json
+plugin/backups/
