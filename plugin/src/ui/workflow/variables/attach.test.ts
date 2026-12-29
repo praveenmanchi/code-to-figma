@@ -59,6 +59,24 @@ describe('attachEdits', () => {
     expect(Object.keys(attachEdits({ ...button, edits: { ...live, ...hidden } }).edits).sort()).toEqual(Object.keys(edits).sort());
   });
 
+  it('does not write a mode that several folders use by now, unless one of them chose it', () => {
+    const edits = matched(button);
+    const android = Object.fromEntries(Object.entries(edits).filter(([, e]) => e.modeName === 'Android'));
+    const sharing = (first: object, second: object): ViewInput => ({
+      ...button, edits: android,
+      columns: button.columns.map((c, i) => (i > 1 ? c : { ...c, pair: { ...c.pair, target: { ...button.columns[1].pair.target, platform: c.pair.platform }, ...(i === 0 ? first : second) } })),
+    });
+    const both = attachEdits(sharing({}, {}));
+    expect(both.edits).toEqual({});
+    expect(Object.keys(both.hidden)).toHaveLength(Object.keys(android).length);
+    // iOS only reads Android's mode by default: the values stay Android's.
+    const owned = attachEdits(sharing({ modeless: true }, {}));
+    expect(owned.hidden).toEqual({});
+    expect(new Set(Object.values(owned.edits).map((e) => e.target.platform))).toEqual(new Set(['android']));
+    // Nobody chose it.
+    expect(attachEdits(sharing({ modeless: true }, { modeless: true })).edits).toEqual({});
+  });
+
   it('follows a new mode that exists by now, whoever made it', () => {
     const waiting = inMode(button, { brandModeId: DEMO_PLATFORM.modes[0].id, newMode: { tempId: `tmp:mode:${DEMO_PLATFORM.id}:shop`, name: 'shop' } });
     // Before: no mode of that name.

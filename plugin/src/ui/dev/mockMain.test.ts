@@ -113,7 +113,7 @@ describe('mock main thread', () => {
     expect((await h['figma:inspect']({ nodeId: '20:0', target: nova })).component.name).toBe('TextField');
     expect(await h['figma:render']({ nodeId: '30:0', variant: { State: 'Selected' }, target: nova })).toMatchObject({ width: expect.any(Number) });
     expect((await h['changeset:apply']({ changeSet })).applied).toBe(4);
-    expect(await h['report:place']({ options: { renders: true, diffTable: true, recommendations: true, snippets: false, unmatched: false, pageName: 'A', layout: 'single' }, items: [], unmatched: [], generatedAt: '' })).toEqual({ pageId: '99:1', frameIds: [] });
+    expect(await h['report:place']({ options: { renders: true, diffTable: true, recommendations: true, snippets: false, unmatched: false, pageName: 'A', layout: 'single' }, items: [], unmatched: [], generatedAt: '' })).toEqual({ pageId: '99:1', frameIds: [], simulated: true });
     expect(await h['diagnostics:run']({ includeExtendProbe: false })).toHaveLength(1);
     expect(await h['ui:resize']({ width: 1, height: 2 })).toEqual({ width: 1, height: 2 });
   });

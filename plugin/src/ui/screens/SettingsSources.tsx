@@ -66,7 +66,7 @@ function SourceRow({ source, api, scan, small }: { source: CodeSource; api: Mapp
     },
   };
   const mode = (
-    <ModePicker api={api} label={`Figma mode for ${source.label}`} value={view?.mode} emptyLabel="Choose a mode" onChange={(m) => api.setSourceMode(source.id, m)} />
+    <ModePicker api={api} label={`Figma mode for ${source.label}`} value={view?.mode} emptyLabel="No mode" onChange={(m) => api.setSourceMode(source.id, m)} />
   );
   const remove = (removable || source.state.status !== 'empty') && (
     <Button variant="ghost" size={small ? 'md' : 'sm'} aria-label={`Remove ${source.label}`} onClick={() => (removable ? scan.removeSource(source.id) : scan.clear(source.id))}>Remove</Button>
@@ -77,7 +77,7 @@ function SourceRow({ source, api, scan, small }: { source: CodeSource; api: Mapp
       <li {...drop} className="flex flex-col gap-3 p-4 border-b border-default">
         <div className="flex items-start justify-between gap-2">{name}{status(source)}</div>
         {folder && <Text variant="code" tone="subtle" truncate title={folder}>{folder}</Text>}
-        <div className="flex items-center gap-3"><Text tone="subtle" className="shrink-0">Figma mode</Text><div className="flex-1 min-w-0">{mode}</div></div>
+        <div className="flex items-center gap-3"><Text tone="subtle" className="shrink-0">Mode (optional)</Text><div className="flex-1 min-w-0">{mode}</div></div>
         <div className="flex gap-2"><FolderButton source={source} scan={scan} full />{remove}</div>
       </li>
     );
@@ -105,7 +105,7 @@ function AddFolder({ scan }: { scan: ScanApi }) {
   if (!open) {
     return (
       <CardNote action={<Button icon={<LineIcon name="plus" />} className="max-sm:w-full" onClick={() => setOpen(true)}>Add code folder</Button>}>
-        Add as many folders as you need, such as a second website. Each one gets its own mode.
+        Add as many folders as you need, such as a second website. A Figma mode is optional: without one, the code is compared with the component as it looks by default.
       </CardNote>
     );
   }
@@ -129,7 +129,7 @@ export function SettingsSources({ state, api, scan }: SettingsSourcesProps): JSX
       <CardHeader title="Source code" badge={<Badge>{plural(connected, 'folder')}</Badge>} />
       {!small && (
         <div aria-hidden="true" className={`${GRID} px-4 py-2 border-b border-default`}>
-          {['Folder', 'Path', 'Figma mode', ''].map((h) => <Text key={h} variant="caption" tone="subtle">{h}</Text>)}
+          {['Folder', 'Path', 'Figma mode (optional)', ''].map((h) => <Text key={h} variant="caption" tone="subtle">{h}</Text>)}
         </div>
       )}
       <ul>{state.sources.map((s) => <SourceRow key={s.id} source={s} api={api} scan={scan} small={small} />)}</ul>

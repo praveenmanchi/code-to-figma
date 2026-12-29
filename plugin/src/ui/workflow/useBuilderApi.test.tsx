@@ -33,7 +33,7 @@ describe('MappingBuilderApi — modes', () => {
     await waitFor(() => expect(builder().sources[1].modeName).toBe('Android'));
     act(() => builder().setSourceMode('android', undefined));
     expect(builder().sources[1].mode).toBeUndefined();
-    expect(builder().counts.blockedLinks).toBe(3);
+    expect(builder().counts.blockedLinks).toBe(0);
     act(() => result.current.app.dispatch({ type: 'source-add', source: { id: 'web-2', platform: 'web', label: 'Shop' } }));
     expect(builder().sources.find((s) => s.id === 'web-2')?.mode).toBeUndefined();
     act(() => result.current.app.dispatch({ type: 'source-rename', id: 'web-2', label: 'Android' }));
@@ -69,8 +69,8 @@ describe('MappingBuilderApi — mappings and links', () => {
     const { builder, mapping, optionId } = setup({ ...base, mappings: base.mappings.map((m) => ({ ...m, links: m.links.filter((l) => l.id !== 'web:2') })) });
     expect(mapping('button').links).toHaveLength(3);
     act(() => builder().addLink('button', 'web', optionId('web', 'PromoButton')));
-    // Same mode as the first web button: both links are blocked until one gets its own.
-    expect(mapping('button').links.map((l) => l.issues.length > 0)).toEqual([false, false, true, true]);
+    // Same mode as the first web button: compared all the same.
+    expect(mapping('button').links.every((l) => l.issues.length === 0)).toBe(true);
     act(() => builder().setLinkMode('button', 'web:2', builder().modeForName('Web promo')));
     expect(mapping('button')).toMatchObject({ validLinks: 4, issues: [] });
     expect(mapping('button').links[3]).toMatchObject({ modeName: 'Web promo', inheritsMode: false });

@@ -2,7 +2,7 @@
 
 A Figma plugin that compares your real iOS, Android and web components with one Figma component, shows every difference, and lets you match the Figma variables to the code. It never changes your code.
 
-Each code folder is one Figma mode. For example, the iOS button, the Android button and the web button all belong to the same Figma button, and each has its own mode in one variable collection.
+Each code folder can have its own Figma mode. For example, the iOS button, the Android button and the web button all belong to the same Figma button, and each has its own mode in one variable collection. A mode is optional: without one, a folder is still compared and is in the report.
 
 ## Install
 
@@ -23,7 +23,7 @@ After a new build, close the plugin and start it again.
 1. Open the Figma file with your components and variables, and start the plugin.
 2. Click **Open settings**.
 3. Under **Source code**, choose a folder for iOS, Android and web. Use the ones you have. You can add more, such as a second website. A `.zip` can be dropped too.
-4. Choose the variable collection, and the Figma mode for each folder. Modes with the same name as a folder are filled in for you.
+4. Optional: choose the variable collection, and a Figma mode for each folder. Modes with the same name as a folder are filled in for you. A folder without a mode is compared with the first mode of the collection. To change values for several folders, give each its own mode.
 5. Under **Figma libraries**, use the open file, or connect other files by link. Other files need a Figma access token.
 6. Click **Save settings**, then **Scan components**.
 
@@ -31,12 +31,13 @@ To try it without your own code, use the folders in [`test file`](test%20file/RE
 
 ## Use it
 
-1. **Components:** check that the right file was found in each folder. Change it if not.
-2. **Open** a component. You see Figma next to the code, and one column per mode.
+1. **Components:** the card at the top shows how many components are in all folders, in some of them, and which are missing in each folder and in Figma. Click a number to see only those. Check that the right file was found in each folder, and change it if not.
+2. **Open** a component. You see Figma next to the code, and one column per folder. **All variables of this component** lists the variables it uses in Figma, the values in code that have no Figma variable yet, and the variables that were not found in code.
 3. Change a value: pick a variable from your library, type a value, or click **Match all to code**.
-4. Click **Update variables** to see what will change, and a preview of the report.
+4. Click **Create report** to put a detailed report on the Figma canvas: pictures, differences, variables and missing components. It can hold one component or all of them. No variable is changed.
+5. Click **Update variables** to see what will change.
 
-React components from web folders are really run for the preview. iOS and Android are drawn from the values in the code.
+The Figma side of the preview is your real component, exported by Figma. With changes that are not in Figma yet, it is drawn from the values. React components from web folders are really run. iOS and Android are drawn from the values in the code.
 
 ## What the plugin remembers
 
@@ -70,7 +71,7 @@ When you open the plugin again, it goes on where you stopped.
 
 ## Not working yet
 
-- **Update variables** does not change a real Figma branch yet, and the report is not placed on the canvas. The plugin says so and changes nothing.
+- **Update variables** does not change a real Figma branch yet, and the report option in that window is only a preview. The plugin says so and changes nothing. To put a report on the canvas, use **Create report**.
 
 ## More
 

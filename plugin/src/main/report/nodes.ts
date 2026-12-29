@@ -111,11 +111,11 @@ function imagePaint(png: Uint8Array): ImagePaint | undefined {
 }
 
 /** A rectangle showing PNG bytes scaled to fit, or a grey placeholder when there are none or they are unusable. */
-export function imageRect(name: string, png: Uint8Array | undefined, width: number, height: number): RectangleNode {
+export function imageRect(name: string, png: Uint8Array | undefined, width: number, height: number, radius = 12): RectangleNode {
   const rect = figma.createRectangle();
   rect.name = name;
   rect.resize(width, height);
-  rect.cornerRadius = 12;
+  rect.cornerRadius = radius;
   const image = png ? imagePaint(png) : undefined;
   rect.fills = image ? [image] : [solid(COLORS.zincBg)];
   return rect;

@@ -7,16 +7,17 @@ import { brandWriteProblem, undoPaintOpacity } from '../../../core/recommend/wri
 import { findCollection, findVariable, rawValue } from '../../../core/variables/resolve';
 import type { ComponentPair, FigmaComponentSpec, FigmaSpecProp, SpecField, SpecProp, SpecState, SpecValue, VariableCatalog, VariantSelection } from '../../../shared/spec';
 import type { DiscoveredComponent } from '../../../shared/types';
+import { isStateProp } from '../../../core/figma/stateValues';
 import { codeVariantProps } from '../../../core/match/variants';
 import { isScript } from '../../../core/webrender/resolve';
 import { fileBaseName } from '../selectors';
-import { targetModeKey, targetModeName } from '../target';
+import { modeTargetOf, targetModeKey, targetModeName } from '../target';
 import { editKey, withPending } from './pending';
 import type { Edits } from './pending';
 import { isGuess, previews } from './drawing';
 import { layerValue, ownValue } from './layerValue';
 import type {
-  CodeRun, ModeColumn, ShownValue, VariableCell, VariableRow, VariableSlot, VariablesView, VariantOption,
+  CodeRun, FigmaPictureRequest, ModeColumn, ShownValue, VariableCell, VariableRow, VariableSlot, VariablesView, VariantOption,
 } from './types';
 import { codeToVariable, editText, resolveTargetOf, sameAsCode, shownRaw, storedAs } from './values';
 import { codeVariantFor, variantKeyOf, variantOptions } from './variants';
@@ -111,6 +112,7 @@ export function slotOf(id: RowId, columns: readonly Column[], option: VariantOpt
     ...(seed ? { seed } : {}),
   };
   const collection = findCollection(input.catalog, target.brandCollectionId);
+  if (target.brandCollectionId === '') return { slot, problem: 'This Figma file has no variable collection yet. Create one in Figma to change values here.' };
   return collection?.remote ? { slot, problem: `${collection.name} is a library collection. Open its file to change it.` } : { slot };
 }
 
@@ -140,7 +142,7 @@ function noteOf(cell: Omit<VariableCell, 'note' | 'key' | 'columnId'>, isNew: bo
 
 const codeText = (value: SpecValue, field: SpecField): string => formatSpecValue(value, field);
 
-function cellOf(id: RowId, slot: VariableSlot, column: Column, input: ViewInput): VariableCell {
+function cellOf(id: RowId, slot: VariableSlot, column: Column, input: ViewInput, problem: string | undefined): VariableCell {
   const propKey = `${id.field}|${id.state}`;
   const prop = column.figma.get(propKey);
   const codeValue = column.code.get(propKey)?.value;
@@ -161,7 +163,27 @@ function cellOf(id: RowId, slot: VariableSlot, column: Column, input: ViewInput)
     edited: edit !== undefined,
     status: codeValue === undefined ? 'no-code' as const : matches ? 'match' as const : 'differs' as const,
   };
-  return { ...cell, key, columnId: column.pair.id, note: noteOf(cell, slot.kind === 'new', id.field) };
+  return { ...cell, key, columnId: column.pair.id, ...(problem ? { problem } : {}), note: noteOf(cell, slot.kind === 'new', id.field) };
+}
+
+/** Code without a mode goes by the name of its folder. */
+const columnName = ({ modeless, sourceLabel, target }: ComponentPair): string => (modeless ? sourceLabel : targetModeName(target));
+
+const modeText = ({ modeless, target }: ComponentPair): string =>
+  (!modeless ? `${targetModeName(target)} mode` : target.brandCollectionId === '' ? 'No variable modes' : `Default mode (${targetModeName(target)})`);
+
+/** One mode holds one value: of several folders that read the same mode, only the one it was chosen for can change it. */
+export function writerOf<C extends Pick<ColumnInput, 'pair'>>(sharing: readonly C[]): C | undefined {
+  const owners = sharing.length === 1 ? sharing : sharing.filter((c) => !c.pair.modeless);
+  return owners.length === 1 ? owners[0] : undefined;
+}
+
+function sharedProblem({ pair }: Column, columns: readonly Column[]): string | undefined {
+  const key = targetModeKey(pair.target);
+  const sharing = columns.filter((c) => targetModeKey(c.pair.target) === key);
+  if (writerOf(sharing)?.pair === pair) return undefined;
+  const others = [...new Set(sharing.filter((c) => c.pair !== pair).map((c) => c.pair.sourceLabel))].join(', ');
+  return `${targetModeName(pair.target) || 'This'} mode is also used for ${others}. Choose another mode for ${pair.sourceLabel} in Settings to change its values.`;
 }
 
 /** React components of web folders are run for the preview. */
@@ -171,29 +193,54 @@ function runOf({ pair, selection }: Column, { state }: VariantOption, label: str
   return { run: { sourceId: pair.sourceId, request: { file, name, props: selection, state, label } } };
 }
 
-export function buildView(input: ViewInput): VariablesView | undefined {
-  const [first] = input.columns;
-  if (!first) return undefined;
-  const variants = variantOptions(first.spec);
-  const variant = variants.find((v) => v.id === input.variantId) ?? variants[0];
+/** Figma can only export what is in the file, so not a mode with unsaved edits. */
+function exportOf({ pair }: Column, { variant, state }: VariantOption, edits: Edits): { readonly figmaPicture?: FigmaPictureRequest } {
+  const mode = targetModeKey(pair.target);
+  if (Object.values(edits).some((e) => targetModeKey(e.target) === mode)) return {};
+  const wanted = Object.keys(variant).some(isStateProp) ? variant : { ...variant, State: state };
+  return { figmaPicture: { figma: pair.figma, variant: wanted, target: modeTargetOf(pair.target) } };
+}
+
+/** The properties of one variant, without anything to draw. `variants` is what variantOptions gives, the default first. */
+export function compareVariant(input: ViewInput, variants: readonly VariantOption[], variant: VariantOption): { readonly columns: readonly Column[]; readonly rows: readonly VariableRow[] } {
   const columns = input.columns.map((c) => columnOf(c, variant, variants[0], input));
+  const problems = columns.map((c) => sharedProblem(c, columns));
   const rows = rowIds(columns).map((id): VariableRow => {
     const { slot, problem } = slotOf(id, columns, variant, variants[0], input);
     return {
       key: `${id.field}|${id.state}`, ...id, label: rowLabel(id.field, id.state), slot, ...(problem ? { problem } : {}),
-      cells: columns.map((c) => cellOf(id, slot, c, input)),
+      cells: columns.map((c, i) => cellOf(id, slot, c, input, problems[i])),
     };
   });
+  return { columns, rows };
+}
+
+function viewOf(input: ViewInput, variants: readonly VariantOption[], variant: VariantOption): VariablesView {
+  const { columns, rows } = compareVariant(input, variants, variant);
   const cells = rows.flatMap((r) => r.cells);
   const count = (list: readonly VariableCell[], status: VariableCell['status']): number => list.filter((c) => c.status === status).length;
   return {
     variant, variants, rows,
     columns: columns.map((c, i): ModeColumn => ({
-      id: c.pair.id, target: c.pair.target, modeName: targetModeName(c.pair.target), sourceLabel: c.pair.sourceLabel,
+      id: c.pair.id, target: c.pair.target, modeName: columnName(c.pair), modeText: modeText(c.pair), sourceLabel: c.pair.sourceLabel,
       fileName: fileBaseName(c.pair.component.file), differs: count(rows.map((r) => r.cells[i]), 'differs'), missingVariant: c.missing,
       ...previews(c, i, rows, variant, input),
       ...runOf(c, variant, input.name),
+      ...exportOf(c, variant, input.edits),
     })),
     counts: { changed: Object.keys(input.edits).length, differs: count(cells, 'differs'), matches: count(cells, 'match') },
   };
+}
+
+export function buildView(input: ViewInput): VariablesView | undefined {
+  const [first] = input.columns;
+  if (!first) return undefined;
+  const variants = variantOptions(first.spec);
+  return viewOf(input, variants, variants.find((v) => v.id === input.variantId) ?? variants[0]);
+}
+
+/** Every variant and state. */
+export function buildViews(input: ViewInput): VariablesView[] {
+  const variants = input.columns.length > 0 ? variantOptions(input.columns[0].spec) : [];
+  return variants.map((v) => viewOf(input, variants, v));
 }

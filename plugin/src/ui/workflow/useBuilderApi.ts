@@ -140,7 +140,7 @@ export function useBuilderApi(deps: BuilderDeps): MappingBuilderApi {
   const collection = modeCollectionOf(state, collections);
   const target = useMemo(() => specTargetOf(collection, collections), [collection, collections]);
   const sources = useMemo(() => sourceViews(state, collections), [state.sources, state.sourceModes, state.mappings, collections]);
-  const mappings = useMemo(() => mappingViews(state.mappings, mappingContext(state, collections)), [state.mappings, state.sources, state.sourceModes, collections]);
+  const mappings = useMemo(() => mappingViews(state.mappings, mappingContext(state, collections)), [state.mappings, state.sources, state.sourceModes, state.modeCollectionId, collections]);
   const figmaComponents = useMemo(() => knownFigmaComponents(state), [state.connection, state.local, state.libraries]);
   const modes = useMemo(() => modeOptions(state, collection), [state.mappings, state.sources, state.sourceModes, collection]);
   useFocusedSpec(deps, focused, target);

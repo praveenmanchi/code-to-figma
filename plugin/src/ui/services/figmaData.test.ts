@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FigmaRestClient } from '../../core/figma/rest';
-import { BRAND, EXT_IOS, LOCAL_VARIABLES, MODE_B, SUMMARY, BUTTON_SET } from '../../core/figma/testFixtures';
+import { BRAND, EXT_IOS, LOCAL_VARIABLES, MODE_A, MODE_B, SUMMARY, BUTTON_SET } from '../../core/figma/testFixtures';
 import { REST_RENDER_NOTE } from '../../core/figma/snapshotToSpec';
 import { restNodeToSnapshot } from '../../core/figma/restNodes';
 import type { ChangeSet } from '../../shared/spec';
@@ -8,9 +8,10 @@ import { MOCK_CATALOG, PLATFORM_ID, WEB_MODE_ID } from '../dev/mockCatalog';
 import { createFakeBridge } from '../testing/fakeBridge';
 import { fakeClient } from '../testing/fakeRest';
 import { FAKE_TARGET } from '../testing/fakeWorkflow';
-import { createFigmaData, pickSnapshotVariant, pngSize, REPORT_NEEDS_PLUGIN } from './figmaData';
+import { createFigmaData, pickSnapshotVariant, pngSize } from './figmaData';
 
 const target = { collectionId: BRAND, modeId: MODE_B, extensionCollectionId: EXT_IOS };
+const first = { collectionId: BRAND, modeId: MODE_A };
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 80, 0, 0, 0, 40]);
 const changeSet: ChangeSet = {
   version: 1, createdAt: 'now', fileName: 'DS', targets: [FAKE_TARGET], pairs: [],
@@ -58,8 +59,8 @@ function restClient(overrides: Partial<FigmaRestClient> = {}): FigmaRestClient {
 }
 
 describe('figmaData — REST mode', () => {
-  const bridge = createFakeBridge();
-  const opts = { mode: 'rest' as const, bridge, libraries: [], variablesFileKey: 'VARS' };
+  const reportBridge = createFakeBridge({ 'report:place': () => ({ pageId: 'p', frameIds: ['f'] }) });
+  const opts = { mode: 'rest' as const, bridge: reportBridge, libraries: [], variablesFileKey: 'VARS' };
 
   it('reads the catalog once from the variables file', async () => {
     const rest = restClient();
@@ -90,19 +91,44 @@ describe('figmaData — REST mode', () => {
     await expect(missing.inspect(SUMMARY, target)).rejects.toThrow(/not found/);
   });
 
+  it('does not pass a picture of the first mode for another one', async () => {
+    const rest = restClient();
+    const data = createFigmaData({ ...opts, rest });
+    await expect(data.render(SUMMARY, undefined, { collectionId: BRAND, modeId: MODE_B })).rejects.toThrow(/only exports the first mode/);
+    await expect(data.render(SUMMARY, undefined, { ...first, extensionCollectionId: EXT_IOS })).rejects.toThrow(/only exports the first mode/);
+    expect(rest.images).not.toHaveBeenCalled();
+    // A file without collections has no other mode.
+    const plain = createFigmaData({ ...opts, variablesFileKey: undefined, rest });
+    await expect(plain.render(SUMMARY, undefined, { collectionId: '', modeId: '' })).resolves.toMatchObject({ width: 240 });
+  });
+
+  it('gives the size of the component, not of its shadow', async () => {
+    const area = { absoluteBoundingBox: { x: 100, y: 50, width: 30, height: 10 }, absoluteRenderBounds: { x: 96, y: 48, width: 40, height: 20 } };
+    const document = { ...BUTTON_SET, children: (BUTTON_SET.children as readonly object[]).map((c) => ({ ...c, ...area })) };
+    const data = createFigmaData({ ...opts, rest: restClient({ nodes: vi.fn(async () => ({ name: 'F', nodes: { '10:0': { document } } })) }) });
+    expect(await data.render(SUMMARY, undefined, first)).toEqual({ png: PNG, width: 60, height: 20, bounds: { left: -4, top: -2, width: 40, height: 20 } });
+  });
+
+  it('asks for a smaller image of a very large component, with the same size', async () => {
+    const document = { ...BUTTON_SET, children: (BUTTON_SET.children as readonly object[]).map((c) => ({ ...c, absoluteBoundingBox: { x: 0, y: 0, width: 4096, height: 100 } })) };
+    const rest = restClient({ nodes: vi.fn(async () => ({ name: 'F', nodes: { '10:0': { document } } })) });
+    expect(await createFigmaData({ ...opts, rest }).render(SUMMARY, undefined, first)).toMatchObject({ width: 8192, height: 200 });
+    expect(rest.images).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ scale: 1 }));
+  });
+
   it('renders the matching variant through /images', async () => {
     const rest = restClient();
     const data = createFigmaData({ ...opts, rest });
-    const out = await data.render(SUMMARY, { Style: 'Primary', State: 'Pressed' }, target);
-    expect(out).toEqual({ png: PNG, width: 80, height: 40, note: REST_RENDER_NOTE });
+    const out = await data.render(SUMMARY, { Style: 'Primary', State: 'Pressed' }, first);
+    expect(out).toEqual({ png: PNG, width: 240, height: 88 });
     expect(rest.images).toHaveBeenCalledWith('FILE', ['10:2'], { scale: 2, format: 'png' });
     const failing = createFigmaData({ ...opts, rest: restClient({ images: vi.fn(async () => ({ err: 'boom', images: {} })) }) });
-    await expect(failing.render(SUMMARY, undefined, target)).rejects.toThrow('boom');
+    await expect(failing.render(SUMMARY, undefined, first)).rejects.toThrow('boom');
     const nullUrl = createFigmaData({ ...opts, rest: restClient({ images: vi.fn(async () => ({ err: null, images: {} })) }) });
-    await expect(nullUrl.render(SUMMARY, undefined, target)).rejects.toThrow(/could not render Button/);
+    await expect(nullUrl.render(SUMMARY, undefined, first)).rejects.toThrow(/could not render Button/);
   });
 
-  it('has no usage, applies through POST variables and cannot place reports', async () => {
+  it('has no usage, applies through POST variables and places reports through the plugin', async () => {
     const rest = restClient();
     const data = createFigmaData({ ...opts, rest });
     expect(await data.usage(['v'])).toEqual({});
@@ -113,7 +139,7 @@ describe('figmaData — REST mode', () => {
     expect(rest.postVariables).toHaveBeenCalledWith('VARS', expect.objectContaining({ variableCollections: expect.any(Array) }));
     const onlyBinds = await data.apply({ ...changeSet, ops: [changeSet.ops[2]] }, MOCK_CATALOG);
     expect(onlyBinds.applied).toBe(0);
-    await expect(data.placeReport(report)).rejects.toThrow(REPORT_NEEDS_PLUGIN);
+    expect(await data.placeReport(report)).toEqual({ pageId: 'p', frameIds: ['f'] });
   });
 
   it('sends a change set that only creates a mode', async () => {
@@ -129,7 +155,7 @@ describe('figmaData — REST mode', () => {
   it('asks for a token when there is no client', async () => {
     const data = createFigmaData({ ...opts });
     await expect(data.catalog()).rejects.toThrow(/access token/);
-    await expect(data.placeReport(report)).rejects.toThrow(REPORT_NEEDS_PLUGIN);
+    expect(await data.placeReport(report)).toEqual({ pageId: 'p', frameIds: ['f'] });
     expect(await data.usage(['v'])).toEqual({});
     expect(createFigmaData({ ...opts, token: 'figd_abcdefghijklmnopqrstuvwxyz' })).toBeDefined();
   });

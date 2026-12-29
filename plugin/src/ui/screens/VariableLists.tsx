@@ -42,7 +42,7 @@ export function VariableTable({ api, view, onSettings }: VariableListProps): JSX
           <tr>
             <th scope="col" className="w-[21%] max-lg:w-[19%] pl-4 py-2.5 align-top font-normal"><Text as="div" weight="medium">Component variable</Text><Text variant="caption" tone="subtle">{api.collectionName} collection</Text></th>
             {view.columns.map((c) => (
-              <th key={c.id} scope="col" className="px-1.5 last:pr-4 max-lg:last:pr-2.5 py-2.5 align-top font-normal"><Text as="div" weight="medium">{c.modeName}</Text><Text variant="caption" mono tone="subtle" className="break-all">{c.fileName}</Text></th>
+              <th key={c.id} scope="col" className="px-1.5 last:pr-4 max-lg:last:pr-2.5 py-2.5 align-top font-normal"><Text as="div" weight="medium">{c.modeName}</Text><Text variant="caption" mono tone="subtle" className="break-all">{c.fileName}</Text>{c.modeText !== `${c.modeName} mode` && <Text as="div" variant="caption" tone="subtle">{c.modeText}</Text>}</th>
             ))}
           </tr>
         </thead>
@@ -50,7 +50,7 @@ export function VariableTable({ api, view, onSettings }: VariableListProps): JSX
           {view.rows.map((row) => (
             <tr key={row.key} className="border-t border-default align-top">
               <th scope="row" className="pl-4 py-2.5 text-left font-normal"><RowName row={row} /></th>
-              {row.cells.map((cell, i) => <td key={cell.key} className="px-1.5 last:pr-4 max-lg:last:pr-2.5 py-2.5"><Cell api={api} row={row} cell={cell} column={view.columns[i]} onSettings={onSettings} /></td>)}
+              {row.cells.map((cell, i) => <td key={cell.columnId} className="px-1.5 last:pr-4 max-lg:last:pr-2.5 py-2.5"><Cell api={api} row={row} cell={cell} column={view.columns[i]} onSettings={onSettings} /></td>)}
             </tr>
           ))}
         </tbody>
@@ -65,7 +65,7 @@ export function VariableStack({ api, view, column, onSettings }: VariableListPro
   const index = view.columns.indexOf(column);
   return (
     <Card className="shrink-0">
-      <CardHeader title={`${column.modeName} mode`} action={<Text variant="caption" mono tone="subtle">{column.fileName}</Text>} />
+      <CardHeader title={column.modeText} action={<Text variant="caption" mono tone="subtle">{column.fileName}</Text>} />
       <ul>
         {view.rows.map((row) => {
           const cell = row.cells[index];

@@ -1,5 +1,5 @@
 // Which variants of a Figma component can be shown, and the code variant that belongs to each (pure).
-import { effectiveFigmaSelection } from '../../../core/compare/select';
+import { isStateProp } from '../../../core/figma/stateValues';
 import { stateRank } from '../../../core/compare/labels';
 import type { FigmaComponentSpec, SpecState, VariantMapping, VariantProp, VariantSelection } from '../../../shared/spec';
 import type { VariantOption } from './types';
@@ -20,9 +20,15 @@ function optionOf(props: readonly VariantProp[], variant: VariantSelection, stat
   return { id: idOf(variant, state), label: sentence([...values, state]), variant, state };
 }
 
+/** The variant a new instance has. Only the properties that a spec keeps as a state are left out. */
+export const defaultVariant = (props: readonly VariantProp[]): VariantSelection => Object.fromEntries(props.flatMap((p) => {
+  const value = p.defaultValue ?? p.values[0];
+  return isStateProp(p.name) || value === undefined ? [] : [[p.name, value] as const];
+}));
+
 /** Every variant and state the component really has: the default one first, then in the order of its properties. */
 export function variantOptions(spec: FigmaComponentSpec): VariantOption[] {
-  const first = optionOf(spec.variantProps, effectiveFigmaSelection(spec, {}), 'default');
+  const first = optionOf(spec.variantProps, defaultVariant(spec.variantProps), 'default');
   const found = spec.props.map((p) => optionOf(spec.variantProps, p.variant ?? {}, p.state));
   const unique = [...new Map([first, ...found].map((o) => [o.id, o])).values()];
   const rank = (o: VariantOption): number[] => [...spec.variantProps.map((p) => p.values.indexOf(o.variant[p.name] ?? '')), stateRank(o.state)];
@@ -32,6 +38,12 @@ export function variantOptions(spec: FigmaComponentSpec): VariantOption[] {
     return i === -1 ? 0 : ra[i] - rb[i];
   });
   return [first, ...rest];
+}
+
+/** One entry per variant: its states have the same properties to compare. */
+export function perVariant<T>(list: readonly T[], optionOfEntry: (entry: T) => Pick<VariantOption, 'variant'>): T[] {
+  const keys = list.map((e) => variantKeyOf(optionOfEntry(e)));
+  return list.filter((_, i) => keys.indexOf(keys[i]) === i);
 }
 
 export interface CodeVariant {

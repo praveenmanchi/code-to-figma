@@ -17,6 +17,7 @@ import { weightFromStyle } from '../units/fontWeight';
 import { findVariable, resolveVariable } from '../variables/resolve';
 import { documentToSrgb } from './colorProfile';
 import { opacityFromVariable } from './opacityScale';
+import { collectVariableIds } from './snapshot';
 import type { BoundField, ComponentSnapshot, NodeSnapshot, PaintSnapshot } from './snapshot';
 import { isStateProp, mapStateValue } from './stateValues';
 
@@ -205,11 +206,13 @@ export function snapshotToSpec(snapshot: ComponentSnapshot, catalog: VariableCat
     const { state, variant } = splitSelection(v.selection, split.stateProp);
     return variantProps({ catalog, target, state, variant }, v.root, rootName);
   });
+  const bound = collectVariableIds(snapshot);
   return {
     component: snapshot.component,
     variantProps: split.variantProps,
     otherProps: snapshot.otherProps,
     props,
+    ...(bound.length > 0 ? { boundVariableIds: bound } : {}),
     ...(note !== undefined ? { note } : {}),
   };
 }

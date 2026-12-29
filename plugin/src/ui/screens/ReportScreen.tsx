@@ -45,7 +45,7 @@ function StillDifferent({ summary }: { summary: UpdateSummary }) {
       <CardHeader title="Still different" badge={<Badge tone="amber">{counts.differs} to review</Badge>} />
       <ul>
         {rows.flatMap((row) => row.cells.flatMap((cell, i) => (cell.status === 'differs' ? [(
-          <li key={cell.key} className="flex items-center gap-3 px-4 py-2.5 border-b border-default last:border-b-0">
+          <li key={`${cell.key} ${cell.columnId}`} className="flex items-center gap-3 px-4 py-2.5 border-b border-default last:border-b-0">
             <Text variant="code" truncate className="flex-1 min-w-0">{row.slot.name}</Text>
             <Text tone="subtle" className="w-20 shrink-0" truncate>{columns[i].modeName}</Text>
             <ValueText className="flex-1" text={cell.shown ? cell.shown.name ?? cell.shown.text : 'Not set'} swatch={cell.shown?.swatch} />

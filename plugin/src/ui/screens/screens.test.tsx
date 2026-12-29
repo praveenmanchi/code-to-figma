@@ -31,9 +31,9 @@ const show = (state: AppState, openId = 'button') => render(<AppProvider bridge=
 describe('ComponentsScreen', () => {
   it('searches, filters and changes the file of a folder', async () => {
     show({ ...(await demoState()), step: 3 });
-    const names = () => screen.getAllByRole('rowheader').map((h) => h.textContent);
+    const names = () => screen.getAllByRole('rowheader').map((h) => h.getAttribute('title'));
     expect(names()).toHaveLength(6);
-    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'complete' } });
+    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'in-4' } });
     expect(names().sort()).toEqual(['Button', 'Card']);
     fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'incomplete' } });
     expect(names()).not.toContain('Button');
@@ -71,9 +71,13 @@ describe('VariablesScreen', () => {
     expect(await screen.findByText('This component is no longer in the scanned code.')).toBeInTheDocument();
   });
 
-  it('explains when no folder has a mode', async () => {
+  it('compares every folder when none has a mode, and only locks the values they share', async () => {
     show({ ...(await demoState()), step: 4, sourceModes: {}, modeCollectionId: DEMO_SCENE.catalog.collections[0].id });
-    expect(await screen.findByText('Nothing to compare yet')).toBeInTheDocument();
+    expect((await screen.findAllByText(/Default mode \(/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Nothing to compare yet')).not.toBeInTheDocument();
+    const cells = screen.getAllByRole('button', { name: /^Background, / });
+    expect(cells.length).toBeGreaterThan(0);
+    cells.forEach((c) => expect(c).toBeDisabled());
   });
 });
 

@@ -21,6 +21,12 @@ export interface CatalogState {
   reload(): void;
 }
 
+/** Collections with modes to compare with: not those of libraries that are only pointed at. */
+export function collectionsOf(catalog: VariableCatalog, state: AppState): readonly CollectionSummary[] {
+  const known = fallbackCollections(state);
+  return catalog.collections.filter((c) => !c.remote || known.some((f) => f.id === c.id));
+}
+
 export function useCatalog(state: AppState, dispatch: Dispatch<Action>, figmaData: FigmaData): CatalogState {
   const [status, setStatus] = useState<CatalogStatus>({ status: state.catalog ? 'ready' : 'idle' });
   const generation = useRef(0);
@@ -47,9 +53,8 @@ export function useCatalog(state: AppState, dispatch: Dispatch<Action>, figmaDat
   }, [wanted, status.status, figmaData, dispatch]);
 
   const fallback = useMemo(() => fallbackCollections(state), [state.connection, state.local, state.libraries, state.variablesFileKey]);
-  // Libraries that are only pointed at have no modes to compare with.
   const collections = useMemo(
-    () => state.catalog?.collections.filter((c) => !c.remote || fallback.some((f) => f.id === c.id)) ?? fallback,
+    () => (state.catalog ? collectionsOf(state.catalog, state) : fallback),
     [state.catalog, fallback],
   );
   const catalog = useMemo<VariableCatalog | undefined>(() => {

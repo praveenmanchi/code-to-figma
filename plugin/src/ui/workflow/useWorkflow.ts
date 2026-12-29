@@ -1,6 +1,7 @@
 // useWorkflow(): the component list and the open component's variables, built on AppState, the bridge or REST, and the
 // core engines. Call it ONCE (above the screens): hook-local caches and unsaved edits then survive moving between screens.
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { createFigmaPictures } from '../render/figmaPictures';
 import { createFigmaData } from '../services/figmaData';
 import type { FigmaData } from '../services/figmaData';
 import type { LibraryFile } from '../../shared/types';
@@ -12,6 +13,7 @@ import { useBuilderApi } from './useBuilderApi';
 import { useCatalog } from './useCatalog';
 import { useReread } from './useReread';
 import { useSpecs } from './useSpecs';
+import { useReport } from './report/useReport';
 import { useVariablesApi } from './variables/useVariablesApi';
 
 const NO_LIBRARIES: readonly LibraryFile[] = [];
@@ -40,10 +42,14 @@ export function useWorkflow(deps: WorkflowDeps = {}): WorkflowApi {
   const figmaData = useFigmaData(deps.figmaData);
   const catalogState = useCatalog(state, dispatch, figmaData);
   const { collections, status, reload } = catalogState;
-  const pairs = useMemo(() => pairsFor(state, collections), [state.mappings, state.sources, state.sourceModes, collections]);
+  const pairs = useMemo(() => pairsFor(state, collections), [state.mappings, state.sources, state.sourceModes, state.modeCollectionId, collections]);
   const specs = useSpecs(figmaData);
   const { reset } = specs;
+  const [reads, setReads] = useState(0);
+  // Another read of Figma starts with new pictures.
+  const figmaPictures = useMemo(() => createFigmaPictures((r) => figmaData.render(r.figma, r.variant, r.target)), [figmaData, reads]);
   const forgetFigma = useCallback(() => {
+    setReads((n) => n + 1);
     reset();
     reload();
   }, [reset, reload]);
@@ -56,5 +62,10 @@ export function useWorkflow(deps: WorkflowDeps = {}): WorkflowApi {
   const collectionsError = status.status === 'error' ? status.error : collections.length === 0 ? state.localError : undefined;
   const builder = useBuilderApi({ state, dispatch, collections, specs, ...(collectionsError !== undefined ? { collectionsError } : {}) });
   const variables = useVariablesApi({ state, dispatch, bridge, pairs, catalogState, specs, builder, onApplied });
-  return { builder, variables };
+  const report = useReport({ state, figmaData, builder, allEdits: variables.allEdits });
+  const open = (id: string): void => {
+    figmaPictures.forgetFailed();
+    variables.open(id);
+  };
+  return { builder, variables: { ...variables, open }, figmaPictures, report };
 }

@@ -1,11 +1,11 @@
 // Resolves the links of a mapping and says what keeps them from being audited.
 import type { CollectionSummary, DiscoveredComponent } from '../../shared/types';
 import type { CompareTarget, ComponentLink, ComponentMapping, ModeChoice } from '../../shared/spec';
-import { linkMode, modeKey, modeNameOf, settledChoice } from './modes';
+import { linkMode, modeNameOf, settledChoice } from './modes';
 import type { SourceModes } from './modes';
 import { findComponent } from './sources';
 import type { MappingSource } from './sources';
-import { targetFor } from './target';
+import { defaultTarget, targetFor } from './target';
 
 export interface MappingContext {
   /** Every code source, scanned or not. */
@@ -13,6 +13,8 @@ export interface MappingContext {
   readonly sourceModes: SourceModes;
   /** Collections of the file; empty while they are not loaded. */
   readonly collections: readonly CollectionSummary[];
+  /** Collection whose first mode is compared with code that has no mode. */
+  readonly modeCollectionId?: string;
 }
 
 export type MappingIssueCode =
@@ -20,10 +22,8 @@ export type MappingIssueCode =
   | 'missing-master'
   /** The link's code is not available: its source is not scanned, or no longer has the component. */
   | 'component-missing'
-  | 'missing-mode'
-  /** The chosen mode does not exist (any more), or cannot be created there. */
-  | 'unknown-mode'
-  | 'duplicate-mode';
+  /** The chosen mode does not exist (any more), or cannot be created there. Choosing none is fine. */
+  | 'unknown-mode';
 
 /** Every issue blocks: a mapping-level one the whole mapping, a link-level one the links it names. */
 export interface MappingIssue {
@@ -41,7 +41,7 @@ export interface ResolvedLink {
   /** Own or inherited mode; a new mode that exists by now is returned as the existing one. */
   readonly mode?: ModeChoice;
   readonly modeName?: string;
-  /** Undefined when there is no usable mode. */
+  /** Where values are read; without a mode the default one. Undefined when the chosen mode cannot be used. */
   readonly target?: CompareTarget;
 }
 
@@ -49,14 +49,15 @@ export function resolveLinks(mapping: ComponentMapping, ctx: MappingContext): Re
   return mapping.links.map((link) => {
     const source = ctx.sources.find((s) => s.id === link.sourceId);
     const chosen = linkMode(link, ctx.sourceModes);
-    const mode = chosen ? settledChoice(chosen, ctx.collections) : undefined;
+    // A mode is optional; a new one without a name counts as none.
+    const mode = chosen && !(chosen.kind === 'new' && chosen.name.trim() === '') ? settledChoice(chosen, ctx.collections) : undefined;
     return {
       link,
       source,
       component: findComponent(source, link.component),
       mode,
       modeName: mode ? modeNameOf(mode, ctx.collections) : undefined,
-      target: mode && source ? targetFor(mode, ctx.collections, source.platform) : undefined,
+      target: !source ? undefined : mode ? targetFor(mode, ctx.collections, source.platform) : defaultTarget(ctx.collections, ctx.modeCollectionId, source.platform),
     };
   });
 }
@@ -79,25 +80,8 @@ function unknownModeMessage(r: ResolvedLink, mode: ModeChoice, collections: read
 }
 
 function modeIssue(r: ResolvedLink, ctx: MappingContext): MappingIssue[] {
-  const linkIds = [r.link.id];
-  if (!r.mode || (r.mode.kind === 'new' && r.mode.name.trim() === '')) {
-    return [{ code: 'missing-mode', message: `Choose a Figma mode for ${linkLabel(r)}.`, linkIds }];
-  }
-  if (r.target || !r.source) return [];
-  return [{ code: 'unknown-mode', message: unknownModeMessage(r, r.mode, ctx.collections), linkIds }];
-}
-
-function duplicateIssues(resolved: readonly ResolvedLink[]): MappingIssue[] {
-  const byMode = resolved.reduce<ReadonlyMap<string, readonly ResolvedLink[]>>((acc, r) => {
-    if (!r.mode || (r.mode.kind === 'new' && r.mode.name.trim() === '')) return acc;
-    const key = modeKey(r.mode);
-    return new Map([...acc, [key, [...(acc.get(key) ?? []), r]]]);
-  }, new Map());
-  return [...byMode.values()].filter((group) => group.length > 1).map((group) => ({
-    code: 'duplicate-mode',
-    message: `${group.map(linkLabel).join(' and ')} use the same mode${group[0].modeName ? ` "${group[0].modeName}"` : ''}. Give each its own mode.`,
-    linkIds: group.map((r) => r.link.id),
-  }));
+  if (!r.mode || r.target || !r.source) return [];
+  return [{ code: 'unknown-mode', message: unknownModeMessage(r, r.mode, ctx.collections), linkIds: [r.link.id] }];
 }
 
 /** Everything that keeps the mapping, or some of its links, out of the audit. Empty = every link is audited. */
@@ -108,7 +92,6 @@ export function validateMapping(mapping: ComponentMapping, ctx: MappingContext):
     ...(mapping.links.length > 0 ? [] : [{ code: 'no-links' as const, message: 'Add at least one code component.', linkIds: [] }]),
     ...resolved.flatMap(componentIssue),
     ...resolved.flatMap((r) => modeIssue(r, ctx)),
-    ...duplicateIssues(resolved),
   ];
 }
 

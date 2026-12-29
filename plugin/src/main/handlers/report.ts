@@ -2,6 +2,7 @@
 import type { ReportOptions, ReportPayload } from '../../shared/spec';
 import type { ReportFonts } from '../report/fonts';
 import { buildPerComponent, buildSingle } from '../report/build';
+import { buildFrames } from '../report/frames';
 import { loadReportFonts } from '../report/fonts';
 import { LAYOUT, startX } from '../report/theme';
 import { parseReportPayload } from '../report/validate';
@@ -14,8 +15,12 @@ async function resolvePage(options: ReportOptions): Promise<{ page: PageNode; cr
     if (!node || node.type !== 'PAGE') throw new Error('The chosen page no longer exists. Pick another page or create a new one.');
     return { page: node, created: false };
   }
+  if (options.currentPage) return { page: figma.currentPage, created: false };
+  const name = options.pageName.trim() || DEFAULT_PAGE_NAME;
+  const existing = options.reusePage ? figma.root.children.find((p) => p.name === name) : undefined;
+  if (existing) return { page: existing, created: false };
   const page = figma.createPage();
-  page.name = options.pageName.trim() || DEFAULT_PAGE_NAME;
+  page.name = name;
   return { page, created: true };
 }
 
@@ -42,7 +47,8 @@ function position(frames: readonly FrameNode[], x0: number): void {
 }
 
 function build(fonts: ReportFonts, valid: ReportPayload): FrameNode[] {
-  return valid.options.layout === 'single' ? buildSingle(fonts, valid) : buildPerComponent(fonts, valid);
+  const items = valid.items.length === 0 && valid.frames ? [] : valid.options.layout === 'single' ? buildSingle(fonts, valid) : buildPerComponent(fonts, valid);
+  return [...buildFrames(fonts, valid), ...items];
 }
 
 export async function placeReport(payload: ReportPayload): Promise<{ pageId: string; frameIds: string[] }> {
@@ -57,13 +63,17 @@ export async function placeReport(payload: ReportPayload): Promise<{ pageId: str
     const x0 = startX(page.children);
     const frames = build(fonts, valid);
     position(frames, x0);
-    page.selection = frames;
-    figma.viewport.scrollAndZoomIntoView(frames);
+    const placed = valid.options.placedIds ?? [];
+    const all = page.children.filter((n) => placed.includes(n.id) || frames.some((f) => f.id === n.id));
+    page.selection = all;
+    figma.viewport.scrollAndZoomIntoView(all);
     // One undo step for the whole report, separate from the next Apply.
-    figma.commitUndo();
+    if (!valid.options.more) figma.commitUndo();
     return { pageId: page.id, frameIds: frames.map((f) => f.id) };
   } catch (error: unknown) {
     await rollback(placement);
+    // What was placed before stays, as a step of its own.
+    if (valid.options.placedIds?.length) figma.commitUndo();
     throw error;
   }
 }

@@ -76,7 +76,7 @@ export function ScanScreen({ state, api, restoring = false, onScan, onContinue, 
           <ul>
             {sources.map((s) => {
               const mode = api.sources.find((v) => v.id === s.id)?.modeName;
-              return <Row key={s.id} icon="folder" name={`${s.label}${folderOf(s) ? `, ${folderOf(s)}` : ''}`}><Badge tone={mode ? 'neutral' : 'amber'}>{mode ? `Mode ${mode}` : 'No mode'}</Badge></Row>;
+              return <Row key={s.id} icon="folder" name={`${s.label}${folderOf(s) ? `, ${folderOf(s)}` : ''}`}>{mode && <Badge>Mode {mode}</Badge>}</Row>;
             })}
           </ul>
         </Card>

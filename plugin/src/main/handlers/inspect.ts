@@ -18,10 +18,10 @@ export interface InspectHandlers {
   'figma:render': Handler<'figma:render'>;
 }
 
-/** Validates a ModeTarget coming from the UI. */
+/** Validates a ModeTarget coming from the UI. Both ids are empty for a file without variable collections. */
 export function assertTarget(target: unknown): asserts target is ModeTarget {
   const t = target as Partial<Record<keyof ModeTarget, unknown>> | null;
-  if (!t || typeof t !== 'object' || typeof t.collectionId !== 'string' || t.collectionId === '' || typeof t.modeId !== 'string' || t.modeId === '') {
+  if (!t || typeof t !== 'object' || typeof t.collectionId !== 'string' || typeof t.modeId !== 'string' || (t.collectionId === '') !== (t.modeId === '')) {
     throw new Error('Choose a brand (collection and mode) to compare against.');
   }
   if (t.extensionCollectionId !== undefined && typeof t.extensionCollectionId !== 'string') {

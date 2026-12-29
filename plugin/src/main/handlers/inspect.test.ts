@@ -77,7 +77,7 @@ describe('figma:render', () => {
     expect(instance.removed).toBe(true);
     const calls = instance.setExplicitVariableModeForCollection.mock.calls as [{ id: string }, string][];
     expect(calls.map(([c, m]) => [c.id, m])).toEqual([[BRAND_ID, MODE_A], [EXT_ID, `${EXT_ID}-m0`]]);
-    expect(instance.exportAsync).toHaveBeenCalledWith({ format: 'PNG', constraint: { type: 'SCALE', value: 2 } });
+    expect(instance.exportAsync).toHaveBeenCalledWith({ format: 'PNG', constraint: { type: 'SCALE', value: 4 } });
   });
 
   it('removes the instance when export fails', async () => {

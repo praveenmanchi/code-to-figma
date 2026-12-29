@@ -1,14 +1,16 @@
 // The ways to look at Figma and the code of every mode next to the "one mode" preview: side by side, layered and by part.
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { Checkbox, CodePreview, SpecPreview, Text } from '../components';
+import { Checkbox, CodePreview, Text } from '../components';
 import type { SpecPart } from '../components';
 import { fitScale } from '../components/organisms/SpecPreview';
 import type { ViewSize } from '../hooks/useViewSize';
 import type { MatchStatus } from '../lib/matchStatus';
 import type { SpecBox } from '../lib/specRender';
+import { useFigmaPictures } from '../render/figmaPictures';
+import type { FigmaPictureOf } from '../render/figmaPictures';
 import { realBox, usePictures } from '../render/pictures';
-import type { PictureOf, RenderState } from '../render/pictures';
+import type { PictureOf, PictureState, RenderState } from '../render/pictures';
 import { columnStatus, hiddenHeight } from './columnStatus';
 import type { SpecField } from '../../shared/spec';
 import type { ModeColumn, PreviewSide, VariableRow } from '../workflow/types';
@@ -21,7 +23,7 @@ export interface LayoutProps {
 }
 
 const codeName = (c: ModeColumn): string => `${c.sourceLabel} code`;
-const figmaTitle = (c: ModeColumn): string => `Figma, ${c.modeName} mode`;
+const figmaTitle = (c: ModeColumn): string => `Figma, ${c.modeText}`;
 
 /** The narrowest a preview gets at each size. */
 const ROW_WIDTH: Readonly<Record<ViewSize, number>> = { L: 900, M: 540, S: 300 };
@@ -58,7 +60,9 @@ export function SideBySide({ columns, rows, size }: Omit<LayoutProps, 'active'> 
   const small = size === 'S';
   const picture = usePictures();
   const code = columns.map((c) => realBox(c.code.box, picture(c)));
-  const scale = fitScale([...columns.map((c) => c.figma.box), ...code], 2, cellSpace(size, small ? 2 : columns.length, small ? 72 : 96));
+  const exported = useFigmaPictures();
+  const figma = columns.map((c) => realBox(c.figma.box, exported(c)));
+  const scale = fitScale([...figma, ...code], 2, cellSpace(size, small ? 2 : columns.length, small ? 72 : 96));
   return (
     <div className={small ? 'flex flex-col gap-3' : 'flex gap-3'}>
       {columns.map((c, i) => (
@@ -68,7 +72,7 @@ export function SideBySide({ columns, rows, size }: Omit<LayoutProps, 'active'> 
             <Text variant="caption" tone="subtle" truncate title={c.fileName}>{c.fileName}</Text>
           </div>
           <div className={small ? 'flex' : 'flex-1 flex flex-col'}>
-            <Drawing label="Figma"><SpecPreview box={c.figma.box} scale={scale} /></Drawing>
+            <Drawing label="Figma"><CodePreview box={figma[i]} scale={scale} picture={exported(c)} /></Drawing>
             <Drawing label={picture(c)?.status === 'ready' ? 'Real component' : 'Code'}><CodePreview box={code[i]} scale={scale} picture={picture(c)} /></Drawing>
           </div>
           <Text variant="caption" tone={status(c, picture(c), rows, i).tone} className="px-3 pb-3">{status(c, picture(c), rows, i).text}</Text>
@@ -85,13 +89,13 @@ interface Layer {
   readonly id: string;
   readonly label: string;
   readonly box: SpecBox;
-  readonly picture?: RenderState;
+  readonly picture?: PictureState;
   readonly color: string;
 }
 
-function layersOf(columns: readonly ModeColumn[], active: ModeColumn, picture: PictureOf): Layer[] {
+function layersOf(columns: readonly ModeColumn[], active: ModeColumn, picture: PictureOf, exported: FigmaPictureOf): Layer[] {
   const code = columns.map((c, i) => ({ id: c.id, label: codeName(c), box: realBox(c.code.box, picture(c)), picture: picture(c), color: LAYER_COLORS[1 + (i % (LAYER_COLORS.length - 1))] }));
-  return [{ id: FIGMA_LAYER, label: figmaTitle(active), box: active.figma.box, color: LAYER_COLORS[0] }, ...code];
+  return [{ id: FIGMA_LAYER, label: figmaTitle(active), box: realBox(active.figma.box, exported(active)), picture: exported(active), color: LAYER_COLORS[0] }, ...code];
 }
 
 interface PickedLayers {
@@ -114,7 +118,7 @@ export function Layered({ columns, active, size }: LayoutProps): JSX.Element {
   const [opacity, setOpacity] = useState(50);
   const [outlines, setOutlines] = useState(false);
   const shown = shownLayers(picked, active.id);
-  const layers = layersOf(columns, active, usePictures());
+  const layers = layersOf(columns, active, usePictures(), useFigmaPictures());
   const visible = layers.filter((l) => shown.has(l.id));
   const space = { L: { width: 640, height: 200 }, M: { width: 440, height: 200 }, S: { width: 280, height: 130 } }[size];
   const scale = fitScale(layers.map((l) => l.box), 3.5, space);

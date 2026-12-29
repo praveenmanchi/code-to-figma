@@ -1,7 +1,7 @@
 // ModeChoice → CompareTarget: where a link's values are read from and written to.
 import type { CollectionSummary, Platform } from '../../shared/types';
 import type { CompareTarget, ModeChoice } from '../../shared/spec';
-import { newModeTempId, settledChoice } from './modes';
+import { modeCollections, newModeTempId, settledChoice } from './modes';
 
 /** A write only ever touches the link's own mode (rule 6). */
 const OWN_MODE_SCOPE: CompareTarget['scope'] = { dimensions: 'this-brand', colors: 'this-brand' };
@@ -44,4 +44,15 @@ export function targetFor(choice: ModeChoice, collections: readonly CollectionSu
     extensionCollectionId: collection.id,
     scope: OWN_MODE_SCOPE,
   };
+}
+
+/**
+ * Target of code without a mode: the first mode of the collection, which is what the component shows by default. In a
+ * file without collections the ids are empty: layers are read as they are, and there is nowhere to write to.
+ */
+export function defaultTarget(collections: readonly CollectionSummary[], collectionId: string | undefined, platform: Platform): CompareTarget {
+  const usable = modeCollections(collections);
+  const collection = usable.find((c) => c.id === collectionId) ?? usable[0];
+  const target = collection && targetFor({ kind: 'existing', collectionId: collection.id, modeId: collection.modes[0].id }, collections, platform);
+  return target ?? { brandCollectionId: '', brandModeId: '', brandModeName: '', platform, scope: OWN_MODE_SCOPE };
 }

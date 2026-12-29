@@ -3,7 +3,7 @@ import { valuesEqual } from '../../../core/recommend/fields';
 import { uniqueName } from '../../../core/recommend/naming';
 import { findCollection, findVariable } from '../../../core/variables/resolve';
 import type { ChangeOp, ChangeSet, CompareTarget, VariableCatalog, VariableInfo, VariableType, VariableValue } from '../../../shared/spec';
-import { targetModeKey } from '../target';
+import { targetModeKey, targetModeName } from '../target';
 import { pickerList } from './picker';
 import type { PickerQuery } from './picker';
 import { withPending } from './pending';
@@ -18,7 +18,7 @@ export function slotType(slot: VariableSlot, catalog: VariableCatalog): Variable
   return slot.kind === 'new' ? slot.resolvedType : findVariable(catalog, slot.variableId)?.resolvedType;
 }
 
-export function queryFor(row: VariableRow, cell: VariableCell, column: ModeColumn, catalog: VariableCatalog): PickerQuery | undefined {
+export function queryFor(row: VariableRow, cell: VariableCell, column: Pick<ModeColumn, 'target'>, catalog: VariableCatalog): PickerQuery | undefined {
   const type = slotType(row.slot, catalog);
   if (!type) return undefined;
   return {
@@ -41,7 +41,7 @@ const without = (edits: Edits, key: string): Edits => Object.fromEntries(Object.
 function put(edits: Edits, view: VariablesView, row: VariableRow, cell: VariableCell, column: ModeColumn, after: ShownValue, write: VariableValue): Edits {
   if (sameShown(cell.before, after)) return without(edits, cell.key);
   const edit: VariableEdit = {
-    key: cell.key, slot: row.slot, target: column.target, modeName: column.modeName, label: row.label, field: row.field, state: row.state, variantKey: variantKeyOf(view.variant),
+    key: cell.key, slot: row.slot, target: column.target, modeName: targetModeName(column.target), label: row.label, field: row.field, state: row.state, variantKey: variantKeyOf(view.variant),
     ...(cell.before ? { before: cell.before } : {}), after, write,
   };
   return { ...edits, [cell.key]: edit };
@@ -52,13 +52,13 @@ const columnFor = (view: VariablesView, cell: VariableCell): ModeColumn | undefi
 export function editVariable(edits: Edits, view: VariablesView, row: VariableRow, cell: VariableCell, variableId: string, catalog: VariableCatalog): Edits {
   const column = columnFor(view, cell);
   const variable = findVariable(catalog, variableId);
-  if (!column || !variable || row.problem) return edits;
+  if (!column || !variable || row.problem || cell.problem) return edits;
   return put(edits, view, row, cell, column, shownVariable(catalog, variable, row.field, column.target), { type: 'alias', id: variable.id });
 }
 
 export function editValue(edits: Edits, view: VariablesView, row: VariableRow, cell: VariableCell, value: VariableValue): Edits {
   const column = columnFor(view, cell);
-  return !column || row.problem ? edits : put(edits, view, row, cell, column, shownPlain(value), value);
+  return !column || row.problem || cell.problem ? edits : put(edits, view, row, cell, column, shownPlain(value), value);
 }
 
 function matchOnce(edits: Edits, view: VariablesView, catalog: VariableCatalog): Edits {

@@ -1,9 +1,9 @@
 // UI contract of the Variables screen: one Figma component, its bound variables, and one column per code folder.
 import type { SavedEdits } from '../../state/model';
-import type { BranchList } from '../../../shared/messages';
+import type { BranchList, ModeTarget } from '../../../shared/messages';
 import type { CompareTarget, SpecField, SpecState, SpecValue, VariableType, VariableValue, VariantSelection } from '../../../shared/spec';
 import type { RenderRequest } from '../../../core/webrender/types';
-import type { SourceId } from '../../../shared/types';
+import type { FigmaComponentSummary, SourceId } from '../../../shared/types';
 import type { SpecBox } from '../../lib/specRender';
 import type { Loadable, MappingView } from '../builderTypes';
 
@@ -79,6 +79,8 @@ export interface VariableCell {
   readonly shown?: ShownValue;
   readonly edited: boolean;
   readonly status: CellStatus;
+  /** Why this mode cannot be edited, e.g. because two folders use it. */
+  readonly problem?: string;
   /** Line under the cell, e.g. "8, code has 20". */
   readonly note: string;
 }
@@ -115,11 +117,21 @@ export interface CodeRun {
   readonly request: RenderRequest;
 }
 
-/** One code folder = one mode. */
+/** What Figma exports for the preview: a variant with its state, in one mode. */
+export interface FigmaPictureRequest {
+  readonly figma: FigmaComponentSummary;
+  readonly variant: VariantSelection;
+  readonly target: ModeTarget;
+}
+
+/** One code folder, compared in its mode or in the default one. */
 export interface ModeColumn {
   readonly id: string;
   readonly target: CompareTarget;
+  /** The mode, or the folder when it has none. */
   readonly modeName: string;
+  /** "iOS mode", or "Default mode (iOS)" for a folder without a mode. */
+  readonly modeText: string;
   readonly sourceLabel: string;
   readonly fileName: string;
   /** Cells that differ from code. */
@@ -132,6 +144,8 @@ export interface ModeColumn {
   readonly code: PreviewSide;
   /** Web only; iOS and Android code cannot be run here. */
   readonly run?: CodeRun;
+  /** The component as it is in Figma now; absent when edits of this mode are not in Figma yet. */
+  readonly figmaPicture?: FigmaPictureRequest;
 }
 
 export interface VariantOption {
@@ -153,6 +167,44 @@ export interface VariablesView {
   readonly columns: readonly ModeColumn[];
   readonly rows: readonly VariableRow[];
   readonly counts: VariableCounts;
+}
+
+/** A variable, or a value that needs one, in one code folder. */
+export interface InventoryValue {
+  readonly status: CellStatus;
+  readonly shown?: ShownValue;
+  /** `token`: the name the code uses, e.g. "Color.brandPrimary". */
+  readonly code?: { readonly text: string; readonly swatch?: string; readonly token?: string };
+}
+
+export interface InventoryItem {
+  readonly key: string;
+  /** Name of the variable, or the name a new one would get. */
+  readonly name: string;
+  readonly collection?: string;
+  /** Properties it is for, e.g. "Background". */
+  readonly uses: readonly string[];
+  /** Variants whose code was compared with it. */
+  readonly variants: readonly string[];
+  /** In column order. */
+  readonly values: readonly InventoryValue[];
+  /** Library variable that has exactly this value already. */
+  readonly suggestion?: string;
+  readonly note?: string;
+}
+
+export type InventoryGroup = 'used' | 'missing' | 'notInCode';
+
+/** Every variable of a component, over all variants and states. */
+export interface Inventory {
+  /** Number of variants compared, not counting their states. */
+  readonly variants: number;
+  /** Used in Figma, with a value in code. */
+  readonly used: readonly InventoryItem[];
+  /** Set in code, but the Figma layer has no variable for it. */
+  readonly missing: readonly InventoryItem[];
+  /** Used in Figma, but no code folder has a value for it. */
+  readonly notInCode: readonly InventoryItem[];
 }
 
 export interface PickerVariable {
@@ -222,7 +274,7 @@ export interface UpdateRequest {
 export interface VariablesApi {
   /** The open component. */
   readonly mapping?: MappingView;
-  /** 'idle' while no Figma component or no mode is chosen. */
+  /** 'idle' while no Figma component or no code is chosen. */
   readonly view: Loadable<VariablesView>;
   /** Library file the values are picked from. */
   readonly fileName: string;
@@ -240,6 +292,8 @@ export interface VariablesApi {
   setLayout(layout: PreviewLayout): void;
   /** What the edits change, per variant; the shown variant first. */
   changePreviews(): readonly ChangePreview[];
+  /** Every variable of the open component; undefined while it is read. */
+  inventory(): Inventory | undefined;
   /** The report as it would be made now; nothing is sent. */
   draft(request: DraftRequest): UpdateSummary | undefined;
   /** Library variables that fit the row, closest to the code value first. */

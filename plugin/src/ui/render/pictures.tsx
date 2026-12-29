@@ -6,10 +6,11 @@ import type { SourceFile, SourceId } from '../../shared/types';
 import type { SpecBox } from '../lib/specRender';
 import { useApp } from '../state/AppContext';
 import type { CodeRun } from '../workflow/types';
+import type { PictureState } from './picture';
 import { createRenderer } from './renderer';
 import type { Renderer, RenderState } from './renderer';
 
-interface Pictures {
+export interface Pictures {
   readonly renderer: Renderer;
   readonly filesOf: (source: SourceId) => readonly SourceFile[] | undefined;
 }
@@ -47,8 +48,13 @@ export function usePictures(): PictureOf {
 }
 
 /** The box with the real size of the component, once it has been run. */
-export function realBox(box: SpecBox, picture: RenderState | undefined): SpecBox {
+export function realBox(box: SpecBox, picture: PictureState | undefined): SpecBox {
   return picture?.status === 'ready' ? { ...box, width: picture.snapshot.width, height: picture.snapshot.height } : box;
 }
 
-export type { RenderState, SnapshotPart };
+/** The same pictures for code that waits for them, such as the report. */
+export function usePictureStore(): Pictures | undefined {
+  return useContext(Ctx);
+}
+
+export type { PictureState, RenderState, SnapshotPart };

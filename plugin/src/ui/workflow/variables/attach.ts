@@ -9,7 +9,7 @@ import { sameShown, slotType } from './edits';
 import { editKey, withPending } from './pending';
 import type { Edits } from './pending';
 import { pointsAt } from './picker';
-import { columnOf, currentValue, slotOf } from './rows';
+import { columnOf, currentValue, slotOf, writerOf } from './rows';
 import type { Column, SlotResult, ViewInput } from './rows';
 import type { VariableEdit } from './types';
 import { shownRaw } from './values';
@@ -18,7 +18,7 @@ import { variantKeyOf, variantOptions } from './variants';
 export interface Attached {
   /** Edits of the variables and modes the component has now. */
   readonly edits: Edits;
-  /** Edits that cannot be shown or written at the moment, e.g. of a mode without a code folder. Kept, not lost. */
+  /** Edits that cannot be shown or written at the moment, e.g. of a mode without a code folder or with several. Kept, not lost. */
   readonly hidden: Edits;
 }
 
@@ -60,13 +60,13 @@ function fits({ write }: VariableEdit, place: Place, catalog: VariableCatalog): 
 /** The edit as it would be made today; 'done' when Figma has the value already, undefined when it cannot be made. */
 function attachOne(edit: VariableEdit, { columns, catalog }: ViewInput, find: Find): VariableEdit | 'done' | undefined {
   const wanted = modeNow(edit.target, catalog);
-  const index = columns.findIndex((c) => modeNow(c.pair.target, catalog) === wanted);
+  const writer = writerOf(columns.filter((c) => modeNow(c.pair.target, catalog) === wanted));
   const place = find(edit);
-  if (index === -1 || !place || place.problem || !fits(edit, place, catalog)) return undefined;
+  if (!writer || !place || place.problem || !fits(edit, place, catalog)) return undefined;
   const { slot } = place;
-  const { target } = columns[index].pair;
+  const { target } = writer.pair;
   const { before: _before, ...rest } = edit;
-  const column = place.columns[index];
+  const column = place.columns[columns.indexOf(writer)];
   const before = currentValue(edit, column.figma.get(`${edit.field}|${edit.state}`), slot, column, catalog);
   const after = edit.write.type === 'alias' ? shownRaw(catalog, edit.write, edit.field, target) : edit.after;
   if (sameShown(before, after)) return 'done';

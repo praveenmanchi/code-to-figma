@@ -18,6 +18,7 @@ import type { Attached } from './attach';
 import { changePreviews } from './changes';
 import { editsKeyOf, withPending } from './pending';
 import type { Edits } from './pending';
+import { inventoryOf } from './inventory';
 import { buildView } from './rows';
 import type { ViewInput } from './rows';
 import type { PickerList, PreviewLayout, UpdateRequest, UpdateSummary, VariableEdit, VariablesApi, VariablesView } from './types';
@@ -49,11 +50,20 @@ function useStable<T>(list: readonly T[]): readonly T[] {
   return last.current;
 }
 
+/** Worked out the first time it is asked for. */
+function lazy<T>(make: () => T): () => T {
+  let made: { readonly value: T } | undefined;
+  return () => {
+    made ??= { value: make() };
+    return made.value;
+  };
+}
+
 /** What the open component is compared with; edits come from attachEdits, not from here. */
 type OpenInput = Omit<ViewInput, 'edits'>;
 
 /** Figma and code of the open component, read when the Variables screen needs them. */
-function useOpenInput({ state, pairs: allPairs, catalogState, specs }: VariablesDeps, mappingId: string | undefined, variantId: string | undefined) {
+function useOpenInput({ state, pairs: allPairs, catalogState, specs }: VariablesDeps, mappingId: string | undefined) {
   const { catalog, status } = catalogState;
   const pairs = useMemo(() => allPairs.filter((p) => p.mappingId === mappingId), [allPairs, mappingId]);
   const loaded = useStable(pairs.map((p) => specs.get(p.figma.key, modeTargetOf(p.target))));
@@ -77,15 +87,17 @@ function useOpenInput({ state, pairs: allPairs, catalogState, specs }: Variables
       return spec ? [{ pair, spec, ...(component ? { component } : {}) }] : [];
     });
     if (!catalog || columns.length < pairs.length) return LOADING;
-    return ready({ name, columns, catalog, ...(variantId !== undefined ? { variantId } : {}) });
-  }, [pairs, status, catalog, variantId, state.sources, state.mappings, mappingId, loaded]);
+    return ready({ name, columns, catalog });
+  }, [pairs, status, catalog, state.sources, state.mappings, mappingId, loaded]);
   return { pairs, input };
 }
 
 /** The comparison with the stored edits that apply to it. */
 function useOpenView(deps: VariablesDeps, mappingId: string | undefined, stored: Edits, variantId: string | undefined) {
-  const { pairs, input } = useOpenInput(deps, mappingId, variantId);
-  const open = valueOf(input);
+  const { pairs, input } = useOpenInput(deps, mappingId);
+  // Without the variant, so that looking at another one does not read everything again.
+  const all = valueOf(input);
+  const open = useMemo(() => all && { ...all, ...(variantId !== undefined ? { variantId } : {}) }, [all, variantId]);
   const { edits, hidden } = useMemo((): Attached => (open ? attachEdits({ ...open, edits: stored }) : { edits: NO_EDITS, hidden: stored }), [open, stored]);
   const show = useCallback((e: Edits, variant?: string): VariablesView | undefined => open && buildView({ ...open, edits: e, ...(variant !== undefined ? { variantId: variant } : {}) }), [open]);
   const view = useMemo((): Loadable<VariablesView> => {
@@ -93,7 +105,8 @@ function useOpenView(deps: VariablesDeps, mappingId: string | undefined, stored:
     const built = show(edits);
     return built ? ready(built) : IDLE;
   }, [input, show, edits]);
-  return { pairs, edits, hidden, view, show };
+  const inventory = useMemo(() => lazy(() => all && inventoryOf(all)), [all]);
+  return { pairs, edits, hidden, view, show, inventory };
 }
 
 function useBranches(bridge: Bridge) {
@@ -120,7 +133,7 @@ export function useVariablesApi(deps: VariablesDeps): VariablesApi {
   const mapping = builder.mappings.find((m) => m.mapping.id === mappingId);
   const openKey = mappingId ? editsKeyOf(state, mappingId, mapping?.mapping.figma?.key) : '';
   const stored = allEdits[openKey] ?? NO_EDITS;
-  const { pairs, edits, hidden, view, show } = useOpenView(deps, mappingId, stored, variants[openKey]);
+  const { pairs, edits, hidden, view, show, inventory } = useOpenView(deps, mappingId, stored, variants[openKey]);
   const current = valueOf(view);
   const editList = useMemo<readonly VariableEdit[]>(() => Object.values(edits), [edits]);
   const setEdits = (next: Edits): void => {
@@ -179,6 +192,7 @@ export function useVariablesApi(deps: VariablesDeps): VariablesApi {
     setVariant: (id) => { if (mappingId) setVariants((v) => ({ ...v, [openKey]: id })); },
     layout, setLayout,
     changePreviews: () => (current ? changePreviews(current, edits, show) : []),
+    inventory,
     draft: (request) => (current && mapping ? summaryOf(current, mapping, { ...request, updatedAt: new Date().toISOString() }) : undefined),
     options: (row, cell) => {
       const column = current?.columns.find((c) => c.id === cell.columnId);

@@ -71,12 +71,12 @@ function workflowHandlers(s: MockState): Pick<MockHandlers, 'variables:catalog' 
     'variables:usage': (p) => Object.fromEntries(p.variableIds.map((id) => [id, [...(MOCK_USAGE[id] ?? ['Button'])]])),
     'figma:inspect': (p) => mockInspect(p.nodeId, p.target, s.catalog, s.bindings, s.scene.snapshots),
     'figma:render': async (p) => {
-      const { props, state, label } = mockRenderProps(p.nodeId, p.variant, p.target, s.catalog, s.bindings);
-      const r = await renderSpec(specBox(props, state, { label }), 2);
-      return { png: r.png, width: r.width, height: r.height };
+      const { props, state, label } = mockRenderProps(p.nodeId, p.variant, p.target, s.catalog, s.bindings, s.scene.snapshots);
+      const box = specBox(props, state, { label });
+      return { png: (await renderSpec(box, 4)).png, width: box.width * 2, height: box.height * 2 };
     },
     'changeset:apply': (p) => apply(s, p.changeSet),
-    'report:place': (p) => ({ pageId: p.options.pageId ?? '99:1', frameIds: p.items.map((_, i) => `99:${i + 2}`) }),
+    'report:place': (p) => ({ pageId: p.options.pageId ?? '99:1', frameIds: [...(p.frames ?? []), ...p.items].map((_, i) => `99:${i + 2}`), simulated: true }),
   };
 }
 

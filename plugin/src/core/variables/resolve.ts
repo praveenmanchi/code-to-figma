@@ -20,8 +20,13 @@ export interface Resolved {
 
 const MAX_DEPTH = 16;
 
+/** Lists of variables are never changed in place, so each is only gone through once. */
+const byId = new WeakMap<readonly VariableInfo[], ReadonlyMap<string, VariableInfo>>();
+
 export function findVariable(catalog: VariableCatalog, id: string): VariableInfo | undefined {
-  return catalog.variables.find((v) => v.id === id);
+  const known = byId.get(catalog.variables) ?? new Map([...catalog.variables].reverse().map((v) => [v.id, v]));
+  byId.set(catalog.variables, known);
+  return known.get(id);
 }
 
 export function findCollection(catalog: VariableCatalog, id: string): CollectionSummary | undefined {

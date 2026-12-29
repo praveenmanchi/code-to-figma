@@ -145,8 +145,9 @@ export function mockInspect(
 /** Props to draw for a render request: the variant (state prop split off) resolved in the target. */
 export function mockRenderProps(
   nodeId: string, variant: VariantSelection | undefined, target: ModeTarget, catalog: VariableCatalog = MOCK_CATALOG, bindings: readonly MockBinding[] = [],
+  snapshotsById: MockScene['snapshots'] = MOCK_SNAPSHOTS,
 ): { props: FigmaSpecProp[]; state: SpecState; label: string } {
-  const spec = mockInspect(nodeId, target, catalog, bindings);
+  const spec = mockInspect(nodeId, target, catalog, bindings, snapshotsById);
   const stateEntry = Object.entries(variant ?? {}).find(([k]) => k.toLowerCase() === 'state');
   const state = (stateEntry && mapStateValue(stateEntry[1])) || 'default';
   const rest = Object.fromEntries(Object.entries(variant ?? {}).filter(([k]) => k.toLowerCase() !== 'state'));

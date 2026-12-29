@@ -12,7 +12,7 @@ export function pairsOfMapping(mapping: ComponentMapping, ctx: MappingContext): 
   const { figma } = mapping;
   if (!figma) return [];
   const issues = validateMapping(mapping, ctx);
-  return resolveLinks(mapping, ctx).flatMap(({ link, source, target }) => {
+  return resolveLinks(mapping, ctx).flatMap(({ link, source, mode, target }) => {
     if (!source || !target || issuesOfLink(issues, link.id).length > 0) return [];
     return [{
       id: pairId(mapping.id, link.id),
@@ -26,6 +26,7 @@ export function pairsOfMapping(mapping: ComponentMapping, ctx: MappingContext): 
       confidence: mapping.confidence ?? 1,
       variantMap: link.variantMap,
       target,
+      ...(mode ? {} : { modeless: true as const }),
     }];
   });
 }

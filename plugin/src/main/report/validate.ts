@@ -24,18 +24,40 @@ function checkSnippets(snippets: unknown, where: string): void {
   });
 }
 
+const isText = (v: unknown): boolean => typeof v === 'string';
+const isSize = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+const optional = (v: unknown, ok: (value: unknown) => boolean): boolean => v === undefined || ok(v);
+const listOf = (ok: (value: unknown) => boolean) => (v: unknown): boolean => Array.isArray(v) && v.every(ok);
+
+const isStat = (v: unknown): boolean => isRecord(v) && isText(v.label) && isText(v.value);
+const isPicture = (v: unknown): boolean => isRecord(v) && isText(v.label) && isSize(v.width) && isSize(v.height) && optional(v.png, (p) => p instanceof Uint8Array);
+const isGallery = (v: unknown): boolean => isRecord(v) && isText(v.title) && listOf(isPicture)(v.pictures);
+const isCell = (v: unknown): boolean => isRecord(v) && isText(v.text) && optional(v.sub, isText) && optional(v.color, isText);
+const isTable = (v: unknown): boolean => isRecord(v) && isText(v.title) && listOf(isText)(v.columns) && listOf(listOf(isCell))(v.rows);
+
+function checkFrames(frames: unknown): number {
+  if (frames === undefined) return 0;
+  if (!Array.isArray(frames)) throw new Error('The report frames must be a list.');
+  frames.forEach((f: unknown, i) => {
+    const ok = isRecord(f) && isText(f.title) && optional(f.subtitle, isText) && optional(f.stats, listOf(isStat)) && optional(f.galleries, listOf(isGallery)) && optional(f.tables, listOf(isTable));
+    if (!ok) throw new Error(`Report frame ${i + 1} is not valid.`);
+  });
+  return frames.length;
+}
+
 export function parseReportPayload(input: unknown): ReportPayload {
   if (!isRecord(input)) throw new Error('The report request is not a valid object.');
   const options = input.options;
   if (!isRecord(options)) throw new Error('The report request has no options.');
   if (options.layout !== 'per-component' && options.layout !== 'single') throw new Error('Unknown report layout.');
   if (options.pageId !== undefined && typeof options.pageId !== 'string') throw new Error('The report page id is invalid.');
+  if (options.placedIds !== undefined && !listOf(isText)(options.placedIds)) throw new Error('The list of placed frames is invalid.');
   if (!Array.isArray(input.items)) throw new Error('The report request has no items.');
   if (!Array.isArray(input.unmatched) || input.unmatched.some((n) => typeof n !== 'string')) {
     throw new Error('The unmatched list must be a list of names.');
   }
   input.items.forEach((item: unknown, i: number) => checkItem(item, i));
-  if (input.items.length === 0 && !(options.unmatched === true && input.unmatched.length > 0)) {
+  if (checkFrames(input.frames) + input.items.length === 0 && !(options.unmatched === true && input.unmatched.length > 0)) {
     throw new Error('There is nothing to put in the report.');
   }
   return input as unknown as ReportPayload;

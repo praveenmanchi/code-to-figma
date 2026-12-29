@@ -41,6 +41,17 @@ describe('buildView', () => {
     const other = viewOf({}, { variantId: small.id }).rows.flatMap((r) => (r.slot.kind === 'new' ? [r.slot.name] : []));
     expect(other.some((n) => n.includes('small'))).toBe(true);
   });
+  it('keeps a mode editable for the folder it was chosen for when code without a mode reads it too', () => {
+    const [ios, android, ...rest] = input.columns;
+    const shared = { ...android, pair: { ...android.pair, target: { ...ios.pair.target, platform: android.pair.platform }, modeless: true as const } };
+    const view = viewOf({}, { columns: [ios, shared, ...rest] });
+    expect(view.columns.map((c) => c.modeText).slice(0, 2)).toEqual(['iOS mode', 'Default mode (iOS)']);
+    expect(view.columns[1].modeName).toBe(android.pair.sourceLabel);
+    const [own, other] = view.rows[0].cells;
+    expect(own.problem).toBeUndefined();
+    expect(other.problem).toMatch(/iOS mode is also used for iOS\. Choose another mode for Android/);
+    expect(editValue({}, view, view.rows[0], other, { type: 'number', value: 1 })).toEqual({});
+  });
   it('is undefined without columns', () => {
     expect(viewOf({}, { columns: [] })).toBeUndefined();
   });

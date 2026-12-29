@@ -10,6 +10,7 @@ import { useRestore } from './hooks/useRestore';
 import { useSavedSetup } from './hooks/useSavedSetup';
 import { runUiChecks } from './lib/envChecks';
 import { ComponentsScreen } from './screens/ComponentsScreen';
+import { ReportDialog } from './screens/ReportDialog';
 import { ReportScreen } from './screens/ReportScreen';
 import { ScanScreen } from './screens/ScanScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
@@ -17,6 +18,7 @@ import { StartScreen } from './screens/StartScreen';
 import { UpdateDialog } from './screens/UpdateDialog';
 import { UpdatedScreen } from './screens/UpdatedScreen';
 import { VariablesScreen } from './screens/VariablesScreen';
+import { FigmaPicturesProvider } from './render/figmaPictures';
 import { PicturesProvider } from './render/pictures';
 import { AppProvider, useApp } from './state/AppContext';
 import { findSources } from './state/persistence';
@@ -73,11 +75,11 @@ function HelpPanel({ onClose }: { onClose: () => void }) {
 
 function Screens({ samples }: Pick<AppProps, 'samples'>) {
   const { state, dispatch, bridge } = useApp();
-  const { builder, variables } = useWorkflow();
+  const { builder, variables, figmaPictures, report: reportApi } = useWorkflow();
   const scan = useScan();
   /** Present while Settings is open: what Cancel goes back to. */
   const [before, setBefore] = useState<Settings>();
-  const [overlay, setOverlay] = useState<'help' | 'update'>();
+  const [overlay, setOverlay] = useState<'help' | 'update' | 'report' | 'report-all'>();
   const [report, setReport] = useState(false);
   const go = useCallback((step: StepId) => {
     setReport(false);
@@ -113,6 +115,9 @@ function Screens({ samples }: Pick<AppProps, 'samples'>) {
     samples?.().forEach((s) => scan.pick(s.label ? scan.addSource(s.platform, s.label) : s.platform, s.files));
   };
 
+  const openMapping = variables.mapping?.mapping;
+  const openComponent = openMapping && { id: openMapping.id, name: openMapping.name };
+
   const screen = (): JSX.Element => {
     if (before) {
       return (
@@ -126,10 +131,10 @@ function Screens({ samples }: Pick<AppProps, 'samples'>) {
     switch (state.step) {
       case 1: return <StartScreen state={state} onSettings={openSettings} onContinue={() => go(stepAfterSettings(state))} onSample={samples ? useSamples : undefined} />;
       case 2: return <ScanScreen state={state} api={builder} restoring={restoring} onScan={() => void scanAndList()} onContinue={() => go(3)} onEdit={openSettings} />;
-      case 3: return <ComponentsScreen api={builder} scanning={scanning} savedAt={oldestCopy(state)} storageError={state.storageError} onSettings={openSettings} onOpen={(id) => { variables.open(id); go(4); }} onScan={() => void scanAndList()} />;
-      case 4: return <VariablesScreen api={variables} builder={builder} onBack={() => go(3)} onSettings={openSettings} onUpdate={() => setOverlay('update')} />;
+      case 3: return <ComponentsScreen api={builder} scanning={scanning} savedAt={oldestCopy(state)} storageError={state.storageError} onSettings={openSettings} onReport={() => setOverlay('report-all')} onOpen={(id) => { variables.open(id); go(4); }} onScan={() => void scanAndList()} />;
+      case 4: return <VariablesScreen api={variables} builder={builder} onBack={() => go(3)} onSettings={openSettings} onUpdate={() => setOverlay('update')} onReport={() => setOverlay('report')} />;
       default:
-        if (!variables.updated) return <VariablesScreen api={variables} builder={builder} onBack={() => go(3)} onSettings={openSettings} onUpdate={() => setOverlay('update')} />;
+        if (!variables.updated) return <VariablesScreen api={variables} builder={builder} onBack={() => go(3)} onSettings={openSettings} onUpdate={() => setOverlay('update')} onReport={() => setOverlay('report')} />;
         if (report) return <ReportScreen summary={variables.updated} onBack={() => setReport(false)} />;
         return <UpdatedScreen summary={variables.updated} onReport={() => setReport(true)} onAnother={() => go(3)} />;
     }
@@ -141,9 +146,10 @@ function Screens({ samples }: Pick<AppProps, 'samples'>) {
         current={before ? undefined : FLOW[state.step]} onStep={(s) => go(STEP_OF[s])} onHome={() => { if (!before) go(1); }} onSettings={openSettings} onHelp={() => setOverlay('help')}
         settingsBlocked={scanning ? 'Wait until the scan is done' : state.hydrated ? undefined : 'Your settings are being read'}
       />
-      {screen()}
+      <FigmaPicturesProvider pictures={figmaPictures}>{screen()}</FigmaPicturesProvider>
       {overlay === 'help' && <HelpPanel onClose={() => setOverlay(undefined)} />}
       {overlay === 'update' && <UpdateDialog api={variables} onClose={() => setOverlay(undefined)} onDone={() => { setOverlay(undefined); go(5); }} />}
+      {(overlay === 'report' || overlay === 'report-all') && <ReportDialog api={reportApi} component={overlay === 'report' ? openComponent : undefined} total={builder.mappings.length} onClose={() => setOverlay(undefined)} />}
       {window.parent !== window && <ResizeHandle onResize={(width, height) => { bridge.request('ui:resize', { width, height }).catch(() => undefined); }} />}
     </div>
   );

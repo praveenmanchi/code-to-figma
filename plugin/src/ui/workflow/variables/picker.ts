@@ -35,6 +35,7 @@ function distanceOf(a: VariableValue | undefined, b: VariableValue | undefined):
   return valuesEqual(a, b) ? 0 : Infinity;
 }
 
+const byName = (a: Ranked, b: Ranked): number => a.item.name.localeCompare(b.item.name, undefined, { numeric: true });
 const familyOf = (name: string | undefined): string | undefined => name?.split('/')[0];
 
 function rank(catalog: VariableCatalog, variable: VariableInfo, q: PickerQuery): Ranked {
@@ -68,9 +69,22 @@ export function pointsAt(catalog: VariableCatalog, variable: VariableInfo | unde
   return ownId !== undefined && leadsBack(variable, []);
 }
 
+const byDistance = (a: Ranked, b: Ranked): number => a.distance - b.distance || a.penalty - b.penalty || byName(a, b);
+
+/** The library variable that has exactly the code value; the first one pickerList would offer. */
+export function exactVariable(catalog: VariableCatalog, q: PickerQuery): PickerVariable | undefined {
+  const { code } = q;
+  if (!code) return undefined;
+  const equal = catalog.variables.filter((v) => {
+    if (!fitsRow(v, q.field, q.type)) return false;
+    const { value } = shownVariable(catalog, v, q.field, q.target);
+    return value !== undefined && valuesEqual(value, code) && !pointsAt(catalog, v, q.ownId, q.target);
+  });
+  return equal.map((v) => rank(catalog, v, q)).sort(byDistance)[0]?.item;
+}
+
 export function pickerList(catalog: VariableCatalog, q: PickerQuery): PickerList {
   const ranked = catalog.variables.filter((v) => fitsRow(v, q.field, q.type) && !pointsAt(catalog, v, q.ownId, q.target)).map((v) => rank(catalog, v, q));
-  const byName = (a: Ranked, b: Ranked): number => a.item.name.localeCompare(b.item.name, undefined, { numeric: true });
-  const closest = ranked.filter((r) => Number.isFinite(r.distance)).sort((a, b) => a.distance - b.distance || a.penalty - b.penalty || byName(a, b));
+  const closest = ranked.filter((r) => Number.isFinite(r.distance)).sort(byDistance);
   return { closest: closest.slice(0, MAX_CLOSEST).map((r) => r.item), all: [...ranked].sort(byName).map((r) => r.item) };
 }

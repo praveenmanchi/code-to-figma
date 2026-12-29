@@ -4,7 +4,7 @@
 import type { CollectionSummary, DiagnosticResult, LocalLibrarySummary } from './types';
 import type { ApplyResult, ChangeSet, FigmaComponentSpec, RenderResult, ReportPayload, VariableCatalog, VariantSelection } from './spec';
 
-/** Where values are resolved: a Brand mode, plus overrides from a platform extension when it exists. */
+/** Where values are resolved: a Brand mode, plus overrides from a platform extension when it exists. Empty ids: the file has no collections. */
 export interface ModeTarget {
   readonly collectionId: string;
   readonly modeId: string;
@@ -57,7 +57,7 @@ export interface RequestMap {
   /** Applies a change set inside one undo step. */
   'changeset:apply': { req: { changeSet: ChangeSet }; res: ApplyResult };
   /** Builds the audit report frame(s) on a page. */
-  'report:place': { req: ReportPayload; res: { pageId: string; frameIds: string[] } };
+  'report:place': { req: ReportPayload; res: { pageId: string; frameIds: string[]; /** Browser preview: nothing was added. */ simulated?: boolean } };
   /** Branches of the open file that variables can be updated on. */
   'branches:list': { req: Record<string, never>; res: BranchList };
   /** Applies a change set to a branch and, when asked, adds the report to one of its pages. */

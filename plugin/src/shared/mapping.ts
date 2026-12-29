@@ -56,6 +56,8 @@ export interface ComponentPair {
   readonly figma: FigmaComponentSummary;
   readonly confidence: number;
   readonly variantMap: readonly VariantMapping[];
-  /** The link's own mode; the only place its values are read from and written to. */
+  /** The link's own mode, else the default one; the only place its values are read from and written to. */
   readonly target: CompareTarget;
+  /** No mode was chosen: `target` is the default mode. */
+  readonly modeless?: true;
 }

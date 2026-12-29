@@ -4,10 +4,10 @@ import { formatDay } from '../lib/dates';
 import { plural } from '../lib/diffFormat';
 import { Alert, Button, Card, FooterBar, Input, LineIcon, OptionPicker, PageTitle, Screen, Select, Text } from '../components';
 import { useViewSize } from '../hooks/useViewSize';
-import { fileBaseName } from '../workflow/selectors';
+import { componentMatrix } from '../workflow/matrix';
+import { figmaName, fileBaseName } from '../workflow/selectors';
 import type { MappingBuilderApi, MappingView, SourceView } from '../workflow/types';
-
-type Filter = 'all' | 'complete' | 'incomplete';
+import { filterOptions, MatrixCard, matchesFilter } from './MatrixCard';
 
 export interface ComponentsScreenProps {
   api: MappingBuilderApi;
@@ -17,6 +17,8 @@ export interface ComponentsScreenProps {
   /** The code is a copy kept from an earlier run: the date of the oldest one. */
   savedAt?: string;
   onSettings?: () => void;
+  /** Opens the report on every component. */
+  onReport?: () => void;
   /** Why something could not be saved for the next run. */
   storageError?: string;
 }
@@ -58,6 +60,12 @@ interface ListProps {
   onOpen: (mappingId: string) => void;
 }
 
+/** Whether the Figma file has it, and under which name. */
+function FigmaName({ view: { mapping: { figma } }, api }: { view: MappingView; api: MappingBuilderApi }) {
+  const known = figma && api.figmaComponents.some((c) => c.key === figma.key);
+  return <Text as="div" variant="caption" tone={known ? 'subtle' : 'warning'} truncate>{known ? `Figma: ${figmaName(figma)}` : 'Not in Figma'}</Text>;
+}
+
 function Table({ api, views, sources, onOpen }: ListProps) {
   return (
     <Card className="shrink-0 overflow-x-auto">
@@ -72,7 +80,7 @@ function Table({ api, views, sources, onOpen }: ListProps) {
         <tbody>
           {views.map((v) => (
             <tr key={v.mapping.id} className="group border-t border-default hover:bg-header">
-              <th scope="row" className="pl-4 py-3 text-left text-body font-medium truncate" title={v.mapping.name}>{v.mapping.name}</th>
+              <th scope="row" className="pl-4 py-3 text-left text-body font-medium " title={v.mapping.name}><span className="block truncate">{v.mapping.name}</span><FigmaName view={v} api={api} /></th>
               {sources.map((s) => <td key={s.id} className="pl-3 py-3"><FilePicker api={api} view={v} source={s} /></td>)}
               <td className="relative pr-4 text-right">
                 <LineIcon name="caret-right" className="inline text-muted group-hover:opacity-0 group-focus-within:opacity-0" />
@@ -107,6 +115,7 @@ function Accordion({ api, views, sources, onOpen }: ListProps) {
                 <span className="min-w-0 flex flex-col">
                   <Text weight="medium" truncate>{name}</Text>
                   <Text variant="caption" tone="subtle">{found === sources.length ? `Found in all ${plural(found, 'folder')}` : `Found in ${found} of ${plural(sources.length, 'folder')}`}</Text>
+                  <FigmaName view={v} api={api} />
                 </span>
               </button>
               <Button size="sm" variant={open ? 'primary' : 'secondary'} aria-label={`Open ${name}`} onClick={() => onOpen(id)}>Open</Button>
@@ -128,15 +137,15 @@ function Accordion({ api, views, sources, onOpen }: ListProps) {
   );
 }
 
-export function ComponentsScreen({ api, scanning, onOpen, onScan, savedAt, onSettings, storageError }: ComponentsScreenProps): JSX.Element {
+export function ComponentsScreen({ api, scanning, onOpen, onScan, savedAt, onSettings, onReport, storageError }: ComponentsScreenProps): JSX.Element {
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilter] = useState('all');
   const small = useViewSize() === 'S';
   const sources = useMemo(() => api.sources.filter((s) => s.status !== 'empty'), [api.sources]);
+  const matrix = useMemo(() => componentMatrix(api.mappings, api.sources, api.figmaComponents), [api.mappings, api.sources, api.figmaComponents]);
   const views = api.mappings.filter((v) => {
-    const complete = foundIn(v, sources) === sources.length;
     const text = [v.mapping.name, ...v.links.map((l) => l.link.component.name)].join(' ').toLowerCase();
-    return text.includes(query.trim().toLowerCase()) && (small || filter === 'all' || (filter === 'complete') === complete);
+    return text.includes(query.trim().toLowerCase()) && matchesFilter(matrix.rows.find((r) => r.id === v.mapping.id), filter, matrix);
   });
   const List = small ? Accordion : Table;
   return (
@@ -144,7 +153,12 @@ export function ComponentsScreen({ api, scanning, onOpen, onScan, savedAt, onSet
       <PageTitle
         title="Components in your code"
         subtitle={small ? 'Check the file for each folder, then open a component.' : 'Check the file picked for each folder and change it if it is wrong. Then open a component to compare it with Figma.'}
-        action={<Button icon={<LineIcon name="refresh" />} loading={scanning} onClick={onScan}>Scan again</Button>}
+        action={(
+          <span className="flex gap-2">
+            <Button icon={<LineIcon name="refresh" />} loading={scanning} onClick={onScan}>Scan again</Button>
+            {onReport && <Button disabled={scanning || api.mappings.length === 0} onClick={onReport}>Create report</Button>}
+          </span>
+        )}
       />
       {storageError && <Alert variant="warning" title="Some settings are not saved">{storageError}</Alert>}
       {savedAt && (
@@ -152,13 +166,12 @@ export function ComponentsScreen({ api, scanning, onOpen, onScan, savedAt, onSet
           Figma does not let a plugin open a folder by itself. If your code has changed since, choose the folder again in Settings.
         </Alert>
       )}
+      {matrix.rows.length > 0 && matrix.folders.length > 1 && <MatrixCard matrix={matrix} filter={filter} onFilter={setFilter} />}
       <div className="flex gap-2">
         <Input type="search" aria-label="Search components" placeholder="Search components" value={query} onChange={(e) => setQuery(e.target.value)} className="w-72 max-sm:w-full" />
         {!small && (
-          <Select aria-label="Show" value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
-            <option value="all">All components</option>
-            <option value="complete">In every folder</option>
-            <option value="incomplete">Missing in a folder</option>
+          <Select aria-label="Show" value={filter} onChange={(e) => setFilter(e.target.value)}>
+            {filterOptions(matrix).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </Select>
         )}
       </div>

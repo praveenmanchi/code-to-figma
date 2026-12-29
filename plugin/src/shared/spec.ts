@@ -101,6 +101,8 @@ export interface FigmaComponentSpec {
   /** Boolean / text / instance-swap component property names (e.g. "Has icon"). */
   readonly otherProps: readonly string[];
   readonly props: readonly FigmaSpecProp[];
+  /** Every variable any layer of any variant uses, also ones that belong to no compared property. */
+  readonly boundVariableIds?: readonly string[];
   /** Set when values could not be resolved in the requested mode (e.g. REST rendering uses the file default). */
   readonly note?: string;
 }
@@ -369,19 +371,85 @@ export interface ReportOptions {
   /** Existing page id, or undefined to create a new page named pageName. */
   readonly pageId?: string;
   readonly pageName: string;
+  /** Adds it to the page that is open now; pageName is then ignored. */
+  readonly currentPage?: boolean;
+  /** Uses a page that already has this name instead of adding another one. */
+  readonly reusePage?: boolean;
+  /** Frames of the same report that were placed before; they are selected too. */
+  readonly placedIds?: readonly string[];
+  /** More frames of the same report follow, so it is not one undo step yet. */
+  readonly more?: boolean;
   readonly layout: 'per-component' | 'single';
 }
 
+export type ReportTone = 'good' | 'warn' | 'bad' | 'muted';
+
+export interface ReportPicture {
+  readonly label: string;
+  readonly caption?: string;
+  /** Without one the card says so. */
+  readonly png?: Uint8Array;
+  /** Size to show it at, in px at 1×. */
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface ReportGallery {
+  readonly title: string;
+  readonly note?: string;
+  readonly pictures: readonly ReportPicture[];
+}
+
+export interface ReportCell {
+  readonly text: string;
+  /** Second line. */
+  readonly sub?: string;
+  /** CSS colour of a swatch. */
+  readonly color?: string;
+  readonly tone?: ReportTone;
+}
+
+export interface ReportTable {
+  readonly title: string;
+  readonly note?: string;
+  readonly columns: readonly string[];
+  readonly rows: readonly (readonly ReportCell[])[];
+  /** Shown instead of a table without rows. */
+  readonly empty?: string;
+}
+
+/** One frame of the detailed report. */
+export interface ReportFrame {
+  readonly title: string;
+  readonly subtitle?: string;
+  readonly stats?: readonly { readonly label: string; readonly value: string; readonly tone?: ReportTone }[];
+  readonly galleries?: readonly ReportGallery[];
+  readonly tables?: readonly ReportTable[];
+}
+
 export interface ReportPayload {
+  /** The detailed report, placed before the frames of `items`. */
+  readonly frames?: readonly ReportFrame[];
   readonly options: ReportOptions;
   readonly items: readonly ReportItem[];
   readonly unmatched: readonly string[];
   readonly generatedAt: string;
 }
 
-export interface RenderResult {
-  readonly png: Uint8Array;
+/** Area of an exported image, in px at 1× from the top left of the component. */
+export interface RenderBounds {
+  readonly left: number;
+  readonly top: number;
   readonly width: number;
   readonly height: number;
+}
+
+export interface RenderResult {
+  readonly png: Uint8Array;
+  /** Size of the component at 2×. */
+  readonly width: number;
+  readonly height: number;
+  /** Set when the image covers more or less than the component, e.g. its shadow. */
+  readonly bounds?: RenderBounds;
   readonly note?: string;
 }

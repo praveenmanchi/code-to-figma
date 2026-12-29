@@ -91,6 +91,12 @@ Rules and types: `../docs/multi-source-mapping.md`. Import from `core/mapping`.
 - Sizes: S below 640 px, M below 1024 px, else L (`hooks/useViewSize.ts`, same limits as `sm:` and `lg:`). Every screen works in all three.
 - `dev/`: sample library, code and branches. Never imported by the plugin build. `App.test.tsx` runs the whole flow on them.
 
+## Matrix, inventory, Figma pictures and the detailed report
+- `workflow/matrix.ts` `componentMatrix(views, sources, figmaComponents)`: which folders have which component, and what is missing (pure). Shown by `screens/MatrixCard.tsx`.
+- `workflow/variables/inventory.ts` `inventoryOf(input): Inventory`: variables used in Figma, values of the code without a variable, variables not found in code; all variants, without unsaved edits (pure). Shown by `screens/InventoryCard.tsx`.
+- `ui/render/figmaPictures.tsx` `createFigmaPictures(run)`: exports real Figma components through `figma:render`, one at a time, and keeps them up to a size (`keep.ts`). Over REST only the first mode of a collection can be exported, so other modes are drawn. `RenderResult.bounds` is the drawn area when it differs from the box (shadows).
+- `workflow/report/*`: `frames.ts` compares every component first, `useReport` then makes the pictures (`pictures.ts`) of one component at a time and sends its frame in its own `report:place`; `main/report/frames.ts` draws it. Later frames name the page (`options.pageId`) and the earlier ones (`options.placedIds`), which are selected with them; `options.more` marks all but the last, so the report is one undo step. Variables, components and pictures are read from Figma again for every report. `options.currentPage` uses the open page, `options.reusePage` a page with the same name. `simulated` in the answer means that nothing was placed (browser preview).
+
 ## src/core/webrender + src/sandbox + src/ui/render (running web components)
 - `core/webrender/bundle.ts` `bundleComponent(files, entry): Bundle` collects a component, its imports and style sheets, and compiles them with sucrase. It never runs them. Throws `RenderProblem` with a sentence for the user.
 - `ui/render/frame.ts` `runInFrame(job): Promise<SandboxReply>` runs one job in a hidden `<iframe sandbox="allow-scripts">` whose CSP blocks requests; `frame-src 'none'` in `ui.html` stops it from navigating and `sandbox/main.ts` removes WebRTC. Meant for the user's own code, not for hostile code. No eval. User code must never run in the plugin window.

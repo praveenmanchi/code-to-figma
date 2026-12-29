@@ -29,17 +29,12 @@ describe('validateMapping', () => {
   it('reports a missing master and no links', () => {
     expect(codes(mapping({ id: 'x' }))).toEqual([['missing-master'], ['no-links']]);
   });
-  it('compares duplicates on the resolved mode', () => {
-    expect(codes(make(webLink, promoLink()))).toEqual([['duplicate-mode', 'web:1', 'web:2']]);
-    expect(codes(make(webLink, promoLink(at('p2'))))).toEqual([['duplicate-mode', 'web:1', 'web:2']]);
-    // A "new" mode whose name exists is that mode.
-    expect(codes(make(webLink, promoLink(fresh('web'))))).toEqual([['duplicate-mode', 'web:1', 'web:2']]);
-    expect(codes(make({ ...webLink, mode: fresh('Web promo') }, promoLink(fresh('web-PROMO'))))).toEqual([['duplicate-mode', 'web:1', 'web:2']]);
-    expect(validateMapping(make(webLink, promoLink()), ctx)[0].message).toBe('Web · Button and Web · PromoButton use the same mode "Web". Give each its own mode.');
+  it('lets links share a mode, and needs none', () => {
+    expect(codes(make(webLink, promoLink()))).toEqual([]);
+    expect(codes(make(webLink), { ...ctx, sourceModes: {} })).toEqual([]);
+    expect(codes(make({ ...webLink, mode: fresh(' ') }))).toEqual([]);
   });
-  it('reports missing, unknown and impossible modes per link', () => {
-    expect(codes(make(webLink), { ...ctx, sourceModes: {} })).toEqual([['missing-mode', 'web:1']]);
-    expect(codes(make({ ...webLink, mode: fresh(' ') }))).toEqual([['missing-mode', 'web:1']]);
+  it('reports unknown and impossible modes per link', () => {
     expect(codes(make({ ...webLink, mode: at('gone') }))).toEqual([['unknown-mode', 'web:1']]);
     const message = (mode: ModeChoice, c = ctx) => validateMapping(make({ ...webLink, mode }), c)[0].message;
     expect(message(at('gone'))).toMatch(/no longer exists/);
@@ -69,7 +64,15 @@ describe('pairsOf', () => {
     });
   });
   it('leaves out only the links with an issue', () => {
-    expect(pairsOf([make(iosLink, webLink, promoLink())], ctx).map((p) => p.linkId)).toEqual(['ios:1']);
+    expect(pairsOf([make(iosLink, webLink, promoLink(at('gone')))], ctx).map((p) => p.linkId)).toEqual(['ios:1', 'web:1']);
+  });
+  it('reads code without a mode in the first mode of the chosen collection', () => {
+    const [pair] = pairsOf([make(webLink)], { ...ctx, sourceModes: {}, modeCollectionId: 'plat' });
+    expect(pair).toMatchObject({ modeless: true, target: { brandCollectionId: 'plat', brandModeId: 'p0' } });
+    expect(pairsOf([make(webLink)], ctx)[0].modeless).toBeUndefined();
+  });
+  it('still pairs code in a file without collections', () => {
+    expect(pairsOf([make(webLink)], { ...ctx, sourceModes: {}, collections: [] })[0]).toMatchObject({ modeless: true, target: { brandCollectionId: '', brandModeId: '' } });
   });
   it('leaves out unselected mappings and mappings without a master', () => {
     const off = { ...make(iosLink), selected: false };

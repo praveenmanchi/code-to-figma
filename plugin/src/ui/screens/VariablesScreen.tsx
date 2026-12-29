@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { cn } from '../lib/cn';
 import { plural } from '../lib/diffFormat';
@@ -7,8 +7,11 @@ import { fitScale } from '../components/organisms/SpecPreview';
 import { realBox, usePictures } from '../render/pictures';
 import type { RenderState } from '../render/pictures';
 import { useViewSize } from '../hooks/useViewSize';
+import { componentMatrix } from '../workflow/matrix';
 import type { MappingBuilderApi, MappingView, ModeColumn, VariablesApi, VariablesView } from '../workflow/types';
 import { columnStatus } from './columnStatus';
+import { InventoryCard } from './InventoryCard';
+import { CoverageCard } from './MatrixCard';
 import { MasterPicker, PreviewCard } from './PreviewCard';
 import { VariableStack, VariableTable } from './VariableLists';
 
@@ -18,6 +21,8 @@ export interface VariablesScreenProps {
   onBack: () => void;
   onSettings: () => void;
   onUpdate: () => void;
+  /** Opens the report on this component. */
+  onReport?: () => void;
 }
 
 const THUMB = { width: 64, height: 32 };
@@ -72,6 +77,7 @@ function Loaded({ api, builder, mapping, view, onSettings }: LoadedProps) {
   const active = columns.find((c) => c.id === activeId) ?? columns.find((c) => c.differs > 0) ?? columns[0];
   const picture = usePictures();
   const tabs = columns.map((c) => ({ value: c.id, label: c.modeName, badge: <TabBadge column={c} picture={picture(c)} /> }));
+  const inventory = api.inventory();
   const pick = (id: string): void => setActiveId(id);
   // Keeps the shown mode while its differences are being fixed.
   if (activeId === undefined) setActiveId(active.id);
@@ -82,6 +88,7 @@ function Loaded({ api, builder, mapping, view, onSettings }: LoadedProps) {
         : <ModeCards columns={columns} active={active.id} thumbnails={size === 'L'} onChange={pick} />}
       <PreviewCard api={api} builder={builder} mapping={mapping} view={view} column={active} size={size} />
       {size === 'S' ? <VariableStack api={api} view={view} column={active} onSettings={onSettings} /> : <VariableTable api={api} view={view} onSettings={onSettings} />}
+      {inventory && <InventoryCard inventory={inventory} columns={columns} small={size === 'S'} />}
     </>
   );
 }
@@ -105,7 +112,7 @@ function Body(props: VariablesScreenProps & { mapping: MappingView }) {
       </Message>
     );
   }
-  return <Message><Text weight="medium">Nothing to compare yet</Text><Text tone="subtle">{mapping.issues.map((i) => i.message).join(' ') || 'Choose a file and a Figma mode for at least one folder.'}</Text><Button onClick={onSettings}>Open settings</Button></Message>;
+  return <Message><Text weight="medium">Nothing to compare yet</Text><Text tone="subtle">{mapping.issues.map((i) => i.message).join(' ') || 'Choose a file for at least one folder.'}</Text><Button onClick={onSettings}>Open settings</Button></Message>;
 }
 
 function Footer({ api, onUpdate, small }: { api: VariablesApi; onUpdate: () => void; small: boolean }) {
@@ -121,10 +128,11 @@ function Footer({ api, onUpdate, small }: { api: VariablesApi; onUpdate: () => v
 }
 
 export function VariablesScreen(props: VariablesScreenProps): JSX.Element {
-  const { api, onBack, onSettings, onUpdate } = props;
+  const { api, builder, onBack, onSettings, onUpdate, onReport } = props;
+  const matrix = useMemo(() => componentMatrix(builder.mappings, builder.sources, builder.figmaComponents), [builder.mappings, builder.sources, builder.figmaComponents]);
   const { mapping, view } = api;
   const small = useViewSize() === 'S';
-  const differs = view.status === 'ready' ? view.value.counts.differs : 0;
+  const matchable = view.status === 'ready' && view.value.rows.some((r) => !r.problem && r.cells.some((c) => c.status === 'differs' && !c.problem));
   return (
     <Screen footer={<Footer api={api} onUpdate={onUpdate} small={small} />}>
       <div className="flex flex-col gap-2">
@@ -132,13 +140,19 @@ export function VariablesScreen(props: VariablesScreenProps): JSX.Element {
         <PageTitle
           title={mapping?.mapping.name ?? 'Component'}
           subtitle={small ? 'Pick a mode, then choose a variable for each value.' : 'Choose a variable from your Figma libraries for each mode. Values that differ from code are marked.'}
-          action={<Button disabled={differs === 0} onClick={api.matchAll}>Match all to code</Button>}
+          action={(
+            <span className="flex gap-2">
+              {onReport && <Button disabled={view.status !== 'ready'} onClick={onReport}>Create report</Button>}
+              <Button disabled={!matchable} onClick={api.matchAll}>Match all to code</Button>
+            </span>
+          )}
         />
       </div>
       {mapping ? (
         <>
           <LeftOut mapping={mapping} onSettings={onSettings} />
           <Body {...props} mapping={mapping} />
+          <CoverageCard matrix={matrix} mapping={mapping} />
         </>
       ) : <Message><Text tone="subtle">This component is no longer in the scanned code.</Text><Button onClick={onBack}>All components</Button></Message>}
     </Screen>

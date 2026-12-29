@@ -1,8 +1,10 @@
 // Says which code is really run in the preview, which is drawn, and why.
 import { useEffect, useState } from 'react';
 import { Text } from '../components';
+import { useFigmaPictures } from '../render/figmaPictures';
+import type { FigmaPictureOf } from '../render/figmaPictures';
 import type { PictureOf } from '../render/pictures';
-import type { CodeRun } from '../workflow/types';
+import type { CodeRun, FigmaPictureRequest } from '../workflow/types';
 
 export interface NotedCode {
   readonly id: string;
@@ -69,4 +71,24 @@ export function PictureNotes({ columns, picture }: { columns: readonly NotedCode
       <div aria-live="polite" className="flex flex-col">{problems.map((n) => <Line key={n}>{n}</Line>)}</div>
     </div>
   );
+}
+
+/** Where the Figma side comes from: exported by Figma, or drawn, and then why. */
+export function figmaNotes(columns: readonly { readonly modeName?: string; readonly figmaPicture?: FigmaPictureRequest }[], exported: FigmaPictureOf): string[] {
+  const states = columns.map((c) => ({ name: c.modeName ?? '', edited: c.figmaPicture === undefined, state: exported(c) }));
+  const notes = states.flatMap(({ state }) => (state?.status === 'ready' ? state.snapshot.notes : []));
+  const failed = states.flatMap(({ name, state }) => (state?.status === 'failed' ? [{ name, reason: state.reason }] : []));
+  // Only when some of several modes failed is it worth saying which.
+  const which = (reason: string): string => (failed.length === states.length ? '' : ` for ${list([...new Set(failed.filter((f) => f.reason === reason).map((f) => f.name))])}`);
+  return [
+    ...(states.some((s) => s.state !== undefined && s.state.status !== 'failed') ? ['Figma: your real component, exported from the file.'] : []),
+    ...(states.some((s) => s.edited) ? ['Figma with your edits is drawn from the values, because they are not in the file yet.'] : []),
+    ...[...new Set(failed.map((f) => f.reason))].map((r) => `Figma${which(r)}: could not be exported, so it is drawn from its values. ${r}`),
+    ...new Set(notes),
+  ];
+}
+
+export function FigmaNotes({ columns }: { columns: Parameters<typeof figmaNotes>[0] }): JSX.Element {
+  const exported = useFigmaPictures();
+  return <div className="flex flex-col">{figmaNotes(columns, exported).map((n) => <Line key={n}>{n}</Line>)}</div>;
 }

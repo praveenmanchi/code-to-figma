@@ -32,11 +32,12 @@ export function VariableCellButton({ api, row, cell, modeName, onSettings, descr
     if (refocus) button.current?.focus();
   };
   // Without a value on either side there is nothing to match.
-  const locked = row.problem !== undefined || (!code && !shown);
+  const problem = row.problem ?? cell.problem;
+  const locked = problem !== undefined || (!code && !shown);
   return (
     <>
       <button
-        ref={button} type="button" disabled={locked} title={row.problem} aria-haspopup="dialog" aria-expanded={open} aria-describedby={describedBy}
+        ref={button} type="button" disabled={locked} title={problem} aria-haspopup="dialog" aria-expanded={open} aria-describedby={describedBy}
         aria-label={`${row.label}, ${modeName}: ${text}`} onClick={() => setOpen((o) => !o)} className={trigger({ look: lookOf(cell) })}
       >
         {shown ? <ValueText text={text} swatch={shown.swatch} compact className="flex-1" /> : <Text tone="muted" className="flex-1">Not set</Text>}

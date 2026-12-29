@@ -25,12 +25,12 @@ export function sourceById(state: Pick<AppState, 'sources'>, id: SourceId): Code
 }
 
 /** What validateMapping, resolveLinks and pairsOf need besides the mappings. */
-export function mappingContext(state: Pick<AppState, 'sources' | 'sourceModes'>, collections: readonly CollectionSummary[]): MappingContext {
-  return { sources: mappingSources(state), sourceModes: state.sourceModes, collections };
+export function mappingContext(state: Pick<AppState, 'sources' | 'sourceModes'> & Partial<Pick<AppState, 'modeCollectionId'>>, collections: readonly CollectionSummary[]): MappingContext {
+  return { sources: mappingSources(state), sourceModes: state.sourceModes, collections, ...(state.modeCollectionId ? { modeCollectionId: state.modeCollectionId } : {}) };
 }
 
 /** Every pair to audit and write: valid links of selected mappings, each with its own target. */
-export function pairsFor(state: Pick<AppState, 'sources' | 'sourceModes' | 'mappings'>, collections: readonly CollectionSummary[]): ComponentPair[] {
+export function pairsFor(state: Pick<AppState, 'sources' | 'sourceModes' | 'mappings'> & Partial<Pick<AppState, 'modeCollectionId'>>, collections: readonly CollectionSummary[]): ComponentPair[] {
   return pairsOf(state.mappings, mappingContext(state, collections));
 }
 

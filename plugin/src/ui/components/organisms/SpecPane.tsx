@@ -1,7 +1,7 @@
 // One side of the comparison: a large preview with its title and its values.
 import { cn } from '../../lib/cn';
 import type { SpecBox } from '../../lib/specRender';
-import type { RenderState } from '../../render/renderer';
+import type { PictureState } from '../../render/picture';
 import type { SpecItem } from '../../workflow/types';
 import { Swatch, Text } from '../atoms';
 import { CodePreview } from './CodePreview';
@@ -12,8 +12,8 @@ export interface SpecPaneProps {
   box: SpecBox;
   items: readonly SpecItem[];
   scale: number;
-  /** The real component, when the box stands for code that was run. */
-  picture?: RenderState;
+  /** The real component: exported by Figma, or code that was run. */
+  picture?: PictureState;
   className?: string;
 }
 

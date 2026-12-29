@@ -14,10 +14,10 @@ function logo(): RectangleNode {
   return rect;
 }
 
-export function header(fonts: ReportFonts, generatedAt: string): FrameNode {
+export function header(fonts: ReportFonts, generatedAt: string, name?: string): FrameNode {
   const left = box('Brand', { direction: 'HORIZONTAL', gap: 8 });
-  append(left, [logo(), text(fonts, 'Code → Figma audit', { style: 'Medium', size: 13, color: COLORS.muted })]);
-  const meta = text(fonts, `Generated ${formatDate(generatedAt)} · ChangeSet v1`, { size: 12, color: COLORS.muted });
+  append(left, [logo(), text(fonts, name ?? 'Code → Figma audit', { style: 'Medium', size: 13, color: COLORS.muted })]);
+  const meta = text(fonts, `Generated ${formatDate(generatedAt)}${name ? '' : ' · ChangeSet v1'}`, { size: 12, color: COLORS.muted });
   return append(box('Header', { direction: 'HORIZONTAL', align: 'SPACE_BETWEEN' }), [left, meta]);
 }
 

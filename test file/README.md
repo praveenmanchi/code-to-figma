@@ -8,7 +8,7 @@ Figma file: https://www.figma.com/design/rzi8NsF5LqFlOuuYDVUTGH/test
 1. Open the Figma file in the Figma desktop app.
 2. Plugins → Development → Import plugin from manifest → choose `plugin/manifest.json`, then run it.
 3. Open settings. Under Source code, choose the `ios`, `android` and `web` folders, one in each row.
-4. Check the Figma modes are iOS, Android and Web, and the variable collection is **Platform**. No access token is needed.
+4. Check the Figma modes are iOS, Android and Web, and the variable collection is **Platform**. Modes are optional, but the values below need them. No access token is needed.
 5. Save settings, scan the components, then open one.
 
 ## What you should see

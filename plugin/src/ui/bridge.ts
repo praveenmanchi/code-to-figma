@@ -5,6 +5,9 @@ type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => vo
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 
+/** Figma did not answer in time; it can still be working on it. */
+export class BridgeTimeout extends Error {}
+
 export interface Bridge {
   request<K extends RequestType>(type: K, payload: RequestMap[K]['req'], timeoutMs?: number): Promise<RequestMap[K]['res']>;
   onInit(listener: (info: InitInfo) => void): () => void;
@@ -48,7 +51,7 @@ export function createBridge(env: BridgeEnv): Bridge {
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           pending.delete(id);
-          reject(new Error(`Request "${type}" timed out after ${timeoutMs} ms`));
+          reject(new BridgeTimeout(`Request "${type}" timed out after ${timeoutMs} ms`));
         }, timeoutMs);
         pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
         env.post({ type, id, payload });

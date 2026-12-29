@@ -3,6 +3,7 @@ import { bundleComponent } from '../../core/webrender/bundle';
 import { RenderProblem } from '../../core/webrender/types';
 import type { Bundle, RenderRequest, SandboxJob, SandboxReply, Snapshot } from '../../core/webrender/types';
 import type { SourceFile } from '../../shared/types';
+import { keep, used } from './keep';
 
 export type RenderState =
   | { readonly status: 'loading' }
@@ -21,22 +22,11 @@ type Run = (job: SandboxJob) => Promise<SandboxReply>;
 
 const LOADING: RenderState = { status: 'loading' };
 const PARALLEL = 2;
-/** Pictures kept per code folder: as many as fit in this many characters, but always enough for one screen. */
+/** Pictures kept per code folder: as many as fit in this many characters. */
 const MAX_CHARS = 20_000_000;
-const MIN_KEPT = 16;
 const reasonOf = (e: unknown): string => (e instanceof RenderProblem ? e.message : 'Its files could not be prepared.');
 
 const sizeOf = (s: RenderState): number => (s.status === 'ready' ? Object.values(s.snapshot.images).reduce((n, i) => n + i.length, 0) : 0);
-
-/** The ones asked for longest ago come first in the map, and go first. */
-function trim(known: Map<string, RenderState>, maxChars: number): void {
-  let total = [...known.values()].reduce((n, s) => n + sizeOf(s), 0);
-  const old = [...known].slice(0, Math.max(0, known.size - MIN_KEPT));
-  for (const [key, state] of old) {
-    if (total <= maxChars) return;
-    if (state.status === 'ready') { known.delete(key); total -= sizeOf(state); }
-  }
-}
 
 export function createRenderer(run: Run, maxChars = MAX_CHARS): Renderer {
   // A new scan has a new list of files, so its pictures are made again.
@@ -81,17 +71,11 @@ export function createRenderer(run: Run, maxChars = MAX_CHARS): Renderer {
     get(files, request) {
       const known = of(pictures, files);
       const key = JSON.stringify([request.file, request.name, Object.entries(request.props).sort(), request.state, request.label]);
-      const found = known.get(key);
-      if (found) {
-        // Asked for just now, so it is dropped last.
-        known.delete(key);
-        known.set(key, found);
-        return found;
-      }
+      const found = used(known, key);
+      if (found) return found;
       known.set(key, LOADING);
       queue.push(async () => {
-        known.set(key, await make(files, request));
-        trim(known, maxChars);
+        keep(known, key, await make(files, request), sizeOf, maxChars);
         version += 1;
         listeners.forEach((l) => l());
       });
