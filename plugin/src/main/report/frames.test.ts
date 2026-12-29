@@ -13,7 +13,7 @@ const picture = (label: string, width: number, height: number) => ({ label, capt
 const FRAME: ReportFrame = {
   title: 'Button', subtitle: 'Compared in iOS.',
   stats: [{ label: 'Missing in Figma', value: '5', tone: 'warn' }, { label: 'Used', value: '8' }],
-  galleries: [{ title: 'Primary', note: 'A note', pictures: [picture('Figma', 420, 40), picture('Code', 100, 40), picture('C', 10, 10), picture('D', 10, 10), { label: 'None', width: 0, height: 0 }] }],
+  galleries: [{ title: 'Primary', note: 'A note', rows: [[picture('Figma', 420, 40), picture('C', 10, 10), picture('D', 10, 10)], [picture('Code', 100, 40), { label: 'None', width: 0, height: 0 }]] }],
   tables: [
     { title: 'Differences', note: 'Code first', columns: ['Property', 'iOS'], rows: [[{ text: 'Background', sub: 'Primary' }, { text: '#1F5EFF', color: '#1F5EFF', tone: 'warn' }]] },
     { title: 'Not in code', columns: ['Variable'], rows: [], empty: 'Nothing here.' },
@@ -34,7 +34,7 @@ describe('detailed report', () => {
     const frame = f.nodes.get(frameIds[0]) as FakeNode;
     expect(frame.name).toBe('Report · Button');
     expect(texts(frame)).toEqual(expect.arrayContaining(['Code → Figma report', 'Generated 2026-12-29', 'Compared in iOS.', 'Primary', 'A note', 'Background', '#1F5EFF', 'No picture', 'Nothing here.', 'Nothing to list.']));
-    expect(frame.findAll((n) => n.name === 'Pictures')).toHaveLength(2);
+    expect(frame.findAll((n) => n.name === 'Pictures').map((row) => (row.children ?? []).map((c) => c.name))).toEqual([['Picture / Figma', 'Picture / C', 'Picture / D'], ['Picture / Code', 'Picture / None']]);
     expect(frame.findAll((n) => n.name.startsWith('Swatch'))).toHaveLength(1);
   });
   it('draws the pictures of a group at one scale', async () => {
@@ -78,7 +78,7 @@ describe('detailed report', () => {
     expect(bad('x')).toThrow('must be a list');
     expect(bad([])).toThrow('nothing to put');
     expect(bad([{ title: 1 }])).toThrow('Report frame 1 is not valid');
-    expect(bad([FRAME, { title: 'a', galleries: [{ title: 'g', pictures: [{ label: 'p', width: NaN, height: 1 }] }] }])).toThrow('Report frame 2');
+    expect(bad([FRAME, { title: 'a', galleries: [{ title: 'g', rows: [[{ label: 'p', width: NaN, height: 1 }]] }] }])).toThrow('Report frame 2');
     expect(bad([{ title: 'a', tables: [{ title: 't', columns: ['c'], rows: [[{ text: 5 }]] }] }])).toThrow('Report frame 1');
   });
 });

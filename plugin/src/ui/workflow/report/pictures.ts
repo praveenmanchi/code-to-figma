@@ -9,6 +9,7 @@ import type { Pictures } from '../../render/pictures';
 import { picturePng, pngBytes } from '../../render/png';
 import { errorText } from '../loadable';
 import type { ModeColumn, VariablesView } from '../variables/types';
+import { pictureRows } from './rows';
 
 /** More would make one component's report very long. The report says how many are left out. */
 export const MAX_PICTURED = 6;
@@ -57,12 +58,14 @@ async function codePicture(column: ModeColumn, code: Pictures | undefined): Prom
 }
 
 async function galleryOf(view: VariablesView, { figma, code }: PictureSources): Promise<ReportGallery> {
-  // Folders that share a mode have the same picture in Figma.
-  const modes = [...new Map(view.columns.map((c) => [JSON.stringify(c.figmaPicture), c])).values()];
-  const figmaSide = modes.map((c) => figmaPicture(modes.length === 1 ? 'Figma' : `Figma · ${c.modeName}`, c, figma));
-  const pictures = await Promise.all([...figmaSide, ...view.columns.map((c) => codePicture(c, code))]);
+  // When all folders share a mode there is one picture in Figma; else every folder has its own above it.
+  const oneMode = new Set(view.columns.map((c) => JSON.stringify(c.figmaPicture))).size === 1;
+  const [figmaSide, codeSide] = await Promise.all([
+    Promise.all((oneMode ? view.columns.slice(0, 1) : view.columns).map((c) => figmaPicture(oneMode ? 'Figma' : `Figma · ${c.modeName}`, c, figma))),
+    Promise.all(view.columns.map((c) => codePicture(c, code))),
+  ]);
   const missing = view.columns.filter((c) => c.missingVariant.length > 0).map((c) => `The ${c.sourceLabel} code has no ${c.missingVariant.join(', ')} variant, so its default is shown.`);
-  return { title: view.variant.label, pictures, ...(missing.length > 0 ? { note: missing.join(' ') } : {}) };
+  return { title: view.variant.label, rows: pictureRows(figmaSide, codeSide), ...(missing.length > 0 ? { note: missing.join(' ') } : {}) };
 }
 
 export async function galleriesOf(views: readonly VariablesView[], sources: PictureSources): Promise<ReportGallery[]> {

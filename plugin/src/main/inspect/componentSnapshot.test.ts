@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installFakeInspect } from '../testing/fakeInspect';
 import { buttonScene } from '../testing/inspectScene';
-import { getComponentNode, readComponentSnapshot, selectionOf, snapshotFromNode, variantChildren } from './componentSnapshot';
+import { getComponentNode, selectionOf, snapshotFromNode, variantChildren } from './componentSnapshot';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -31,7 +31,7 @@ describe('snapshotFromNode', () => {
   it('reads a standalone component with a local file key fallback', async () => {
     const { standalone } = buttonScene();
     installFakeInspect({ scene: [standalone] });
-    const snap = await readComponentSnapshot('20:0');
+    const snap = snapshotFromNode(await getComponentNode('20:0'));
     expect(snap.component).toEqual({ key: '20:0', name: 'Badge', nodeId: '20:0', fileKey: 'local' });
     expect(snap.otherProps).toEqual(['Text']);
     expect(snap.variants).toHaveLength(1);
@@ -42,7 +42,7 @@ describe('snapshotFromNode', () => {
   it('reads a single variant with its set name and selection', async () => {
     const { set } = buttonScene();
     installFakeInspect({ fileKey: 'F', scene: [set] });
-    const snap = await readComponentSnapshot('10:2');
+    const snap = snapshotFromNode(await getComponentNode('10:2'));
     expect(snap.component.setName).toBe('Button');
     expect(snap.variants[0].selection).toEqual({ Style: 'Primary', State: 'Pressed' });
   });

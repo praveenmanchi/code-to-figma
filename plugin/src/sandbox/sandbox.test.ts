@@ -172,6 +172,9 @@ describe('takeSnapshot', () => {
     const root = element('<b></b>');
     size(root, 0, 0);
     expect(() => takeSnapshot(root, root.parentElement!)).toThrow('nothing that can be seen');
+    vi.stubGlobal('innerWidth', 0);
+    expect(() => takeSnapshot(root, root.parentElement!)).toThrow('gave the preview no room');
+    vi.unstubAllGlobals();
     expect(() => takeSnapshot(element(`<b>${'<i></i>'.repeat(400)}</b>`), root)).toThrow('more than 400');
   });
 });

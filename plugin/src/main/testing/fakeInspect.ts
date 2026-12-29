@@ -16,6 +16,11 @@ export interface FakeSceneNode {
   [field: string]: unknown;
 }
 
+export interface FakeSize {
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface FakeInstance {
   readonly id: string;
   readonly mainComponentId: string;
@@ -40,6 +45,8 @@ export interface FakeInspectOptions extends FakeFigmaOptions {
   readonly extraCollections?: readonly Record<string, unknown>[];
   /** Raw collections returned by getLocalVariableCollectionsAsync instead of `collections` (for shapes FakeCollection cannot express). */
   readonly rawLocalCollections?: readonly Record<string, unknown>[];
+  /** Size of an instance after its modes were set; its own size by default. */
+  readonly sizeInModes?: (own: FakeSize, modeIds: readonly string[]) => FakeSize;
   readonly exportError?: Error;
   readonly exportBytes?: Uint8Array;
 }
@@ -60,14 +67,17 @@ function attachInstances(nodes: readonly FakeSceneNode[], opts: FakeInspectOptio
     .filter((n) => n.type === 'COMPONENT')
     .forEach((component) => {
       component.createInstance = vi.fn(() => {
+        const own: FakeSize = { width: typeof component.width === 'number' ? component.width : 0, height: typeof component.height === 'number' ? component.height : 0 };
+        const setMode = vi.fn((_collection: unknown, _modeId: string): void => undefined);
+        const size = (): FakeSize => opts.sizeInModes?.(own, setMode.mock.calls.map(([, modeId]) => modeId)) ?? own;
         const instance: FakeInstance = {
           id: `I${component.id}:${instances.length}`,
           mainComponentId: component.id,
           x: 0,
           y: 0,
-          width: typeof component.width === 'number' ? component.width : 0,
-          height: typeof component.height === 'number' ? component.height : 0,
-          setExplicitVariableModeForCollection: vi.fn(),
+          get width() { return size().width; },
+          get height() { return size().height; },
+          setExplicitVariableModeForCollection: setMode,
           exportAsync: vi.fn(async () => {
             if (opts.exportError) throw opts.exportError;
             return opts.exportBytes ?? new Uint8Array([137, 80, 78, 71]);

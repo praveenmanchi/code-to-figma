@@ -397,7 +397,8 @@ export interface ReportPicture {
 export interface ReportGallery {
   readonly title: string;
   readonly note?: string;
-  readonly pictures: readonly ReportPicture[];
+  /** Pictures that stand next to each other, row by row. */
+  readonly rows: readonly (readonly ReportPicture[])[];
 }
 
 export interface ReportCell {

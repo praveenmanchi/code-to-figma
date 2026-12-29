@@ -54,9 +54,9 @@ describe('Create report', () => {
     const payload = whole(bridge.sent);
     expect(payload.frames!.map((f) => f.title)).toEqual(['All components', 'Button', 'Card', 'Chip', 'TextField', 'Toggle', 'Badge']);
     expect(cellTexts(payload, 0, 'Component matrix').find((r) => r[0] === 'Badge')).toEqual(['Badge', 'Yes', 'Missing', 'Yes', 'Missing', 'Yes']);
-    const pictures = payload.frames![1].galleries![0].pictures;
-    expect(pictures.map((p) => p.label)).toEqual(['Figma · iOS', 'Figma · Android', 'Figma · Web', 'Figma · Shop', 'Code · iOS', 'Code · Android', 'Code · Web', 'Code · Shop']);
-    expect(pictures.every((p) => p.png)).toBe(true);
+    const pictures = payload.frames![1].galleries![0].rows;
+    expect(pictures.map((row) => row.map((p) => p.label))).toEqual([['Figma · iOS', 'Figma · Android', 'Figma · Web', 'Figma · Shop'], ['Code · iOS', 'Code · Android', 'Code · Web', 'Code · Shop']]);
+    expect(pictures.flat().every((p) => p.png)).toBe(true);
     expect(cellTexts(payload, 1, 'Not found in code')[0][0]).toBe('gray/300');
     fireEvent.click(dialog().getAllByRole('button', { name: 'Close' })[1]);
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -92,7 +92,7 @@ describe('Create report', () => {
     await screen.findByText('The report is in Figma');
     const payload = whole(bridge.sent);
     expect(cellTexts(payload, 0, 'Not compared')).toEqual([['Chip', 'It has no Figma component.']]);
-    expect(payload.frames![1].galleries![0].pictures[0].caption).toContain('Drawn from its values. Export failed');
+    expect(payload.frames![1].galleries![0].rows[0][0].caption).toContain('Drawn from its values. Export failed');
   });
 
   it('says why it was not created, and lets the user try again', async () => {
@@ -103,7 +103,7 @@ describe('Create report', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create report' }));
     create();
     expect(await screen.findByText('The file is read only')).toBeInTheDocument();
-    expect(bridge.sent[0].frames![0].galleries![0].pictures.slice(-1)[0]).toMatchObject({ caption: 'No picture could be made. No canvas' });
+    expect(bridge.sent[0].frames![0].galleries![0].rows.flat().slice(-1)[0]).toMatchObject({ caption: 'No picture could be made. No canvas' });
     await waitFor(() => expect(dialog().getByRole('button', { name: 'Create report' })).toBeEnabled());
   });
 });

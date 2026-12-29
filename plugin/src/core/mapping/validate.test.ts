@@ -54,6 +54,16 @@ describe('validateMapping', () => {
   });
 });
 
+describe('the order of the folders', () => {
+  it('is the one of the settings, however the links were added', () => {
+    const android = newLink([], 'android', comp('btn', 'android'));
+    const gone = { ...newLink([], 'web', button), id: 'x:1', sourceId: 'x' };
+    const mixed = frozen(make(gone, android, promoLink(), webLink, iosLink));
+    expect(resolveLinks(mixed, ctx).map((r) => r.link.id)).toEqual(['ios:1', 'web:2', 'web:1', 'android:1', 'x:1']);
+    expect(pairsOfMapping(mixed, ctx).map((p) => p.linkId)).toEqual(['ios:1', 'web:2', 'web:1']);
+  });
+});
+
 describe('pairsOf', () => {
   it('derives one pair per valid link with its own target', () => {
     const pairs = pairsOf([frozen(make(iosLink, webLink, promoLink(fresh('Promo'))))], ctx);

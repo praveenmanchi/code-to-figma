@@ -75,7 +75,3 @@ export function snapshotFromNode(node: Loose): ComponentSnapshot {
   const selection = inSet ? selectionOf(node) : {};
   return { component: summaryOf(node), variantProps: [], otherProps: defs.otherProps, variants: root ? [{ selection, root }] : [] };
 }
-
-export async function readComponentSnapshot(nodeId: string): Promise<ComponentSnapshot> {
-  return snapshotFromNode(await getComponentNode(nodeId));
-}

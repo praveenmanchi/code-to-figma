@@ -70,9 +70,12 @@ class Boundary extends Component<{ children: ReactNode; onError: (e: unknown) =>
 
 const pause = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms); });
 
+/** At least 3 seconds; the plugin waits 8 for the picture. */
+const SIZE_TRIES = 300;
+
 /** A frame in a process of its own gets its size a moment later; until then nothing has a size and media queries are wrong. */
 async function frameSize(): Promise<void> {
-  for (let i = 0; i < 100 && window.innerWidth === 0; i += 1) await pause(10);
+  for (let i = 0; i < SIZE_TRIES && window.innerWidth === 0; i += 1) await pause(10);
 }
 
 const RESET = 'margin:0;padding:0;border:0;display:block;transform:none;float:none;min-width:0;min-height:0;max-height:none;height:auto;box-sizing:content-box;';

@@ -10,7 +10,6 @@ const TONES: Readonly<Record<ReportTone, string>> = { good: COLORS.green, warn: 
 const FIRST_COLUMN = 220;
 const COLUMN = 160;
 const CELL_GAP = 16;
-const PER_ROW = 4;
 const STAGE = { width: 210, height: 120 } as const;
 
 const toneColor = (tone: ReportTone | undefined, plain: string): string => (tone ? TONES[tone] : plain);
@@ -56,11 +55,9 @@ function pictureCard(fonts: ReportFonts, picture: ReportPicture, scale: number):
   ]);
 }
 
-const rowsOf = <T,>(list: readonly T[], size: number): T[][] => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
-
-function gallery(fonts: ReportFonts, { title: name, note, pictures }: ReportGallery): FrameNode {
-  const scale = groupScale(pictures);
-  const rows = rowsOf(pictures, PER_ROW).map((group) => {
+function gallery(fonts: ReportFonts, { title: name, note, rows: groups }: ReportGallery): FrameNode {
+  const scale = groupScale(groups.flat());
+  const rows = groups.map((group) => {
     const row = append(box('Pictures', { direction: 'HORIZONTAL', gap: 16 }), group.map((p) => pictureCard(fonts, p, scale)));
     row.counterAxisAlignItems = 'MIN';
     return row;

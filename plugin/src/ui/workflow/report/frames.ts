@@ -9,6 +9,7 @@ import { codeComponent, pairsFor } from '../selectors';
 import { modeTargetOf } from '../target';
 import { attachEdits } from '../variables/attach';
 import { inventoryOf } from '../variables/inventory';
+import { inFolderOrder } from '../variables/order';
 import { editsKeyOf } from '../variables/pending';
 import type { ViewInput } from '../variables/rows';
 import type { VariablesApi } from '../variables/types';
@@ -52,7 +53,7 @@ async function makerOf(view: MappingView, work: Work): Promise<FrameMaker | NotC
     const views = viewsOf(input);
     const inventory = inventoryOf(input);
     const stored = work.allEdits[editsKeyOf(work.state, id, figma?.key)] ?? {};
-    const edits = Object.values(attachEdits({ ...input, edits: stored }).edits);
+    const edits = inFolderOrder(Object.values(attachEdits({ ...input, edits: stored }).edits), input.columns.map((c) => c.pair.target));
     return { name, make: async () => componentFrame({ mappingId: id, name, views, inventory, edits, galleries: await galleriesOf(views, work.pictures) }, work.matrix) };
   } catch (e: unknown) {
     return { name, reason: errorText(e) };

@@ -19,6 +19,7 @@ import { changePreviews } from './changes';
 import { editsKeyOf, withPending } from './pending';
 import type { Edits } from './pending';
 import { inventoryOf } from './inventory';
+import { inFolderOrder } from './order';
 import { buildView } from './rows';
 import type { ViewInput } from './rows';
 import type { PickerList, PreviewLayout, UpdateRequest, UpdateSummary, VariableEdit, VariablesApi, VariablesView } from './types';
@@ -136,6 +137,7 @@ export function useVariablesApi(deps: VariablesDeps): VariablesApi {
   const { pairs, edits, hidden, view, show, inventory } = useOpenView(deps, mappingId, stored, variants[openKey]);
   const current = valueOf(view);
   const editList = useMemo<readonly VariableEdit[]>(() => Object.values(edits), [edits]);
+  const listed = useMemo(() => inFolderOrder(editList, pairs.map((p) => p.target)), [editList, pairs]);
   const setEdits = (next: Edits): void => {
     if (mappingId) setAllEdits((all) => ({ ...all, [openKey]: { ...hidden, ...next } }));
   };
@@ -144,7 +146,7 @@ export function useVariablesApi(deps: VariablesDeps): VariablesApi {
 
   const summaryOf = (view: VariablesView, now: NonNullable<typeof mapping>, sent: Pick<UpdateSummary, 'branch' | 'updatedAt' | 'reportPage'>): UpdateSummary => ({
     componentName: now.mapping.name, figmaName: now.mapping.figma ? figmaName(now.mapping.figma) : now.mapping.name,
-    fileName, collectionName, simulated: valueOf(branches)?.simulated ?? false, edits: editList, view, ...sent,
+    fileName, collectionName, simulated: valueOf(branches)?.simulated ?? false, edits: listed, view, ...sent,
   });
 
   const update = async ({ branchId, reportPage }: UpdateRequest): Promise<boolean> => {
@@ -175,7 +177,7 @@ export function useVariablesApi(deps: VariablesDeps): VariablesApi {
 
   return {
     ...(mapping ? { mapping } : {}),
-    view, fileName, collectionName, edits: editList, branches, updating,
+    view, fileName, collectionName, edits: listed, branches, updating,
     ...(updateError !== undefined ? { updateError } : {}),
     ...(updated ? { updated } : {}),
     allEdits, restore: setAllEdits,

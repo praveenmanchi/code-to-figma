@@ -157,13 +157,16 @@ function markup(root: Element, measured: readonly Measured[], part: SnapshotPart
 const PAD = 24;
 const attribute = (value: string): string => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
+/** Without a size of its own the frame cannot lay anything out, so the component is not to blame. */
+export const NO_ROOM = 'Figma gave the preview no room. Close the plugin and open it again.';
+
 /** Everything has to be laid out when this is called. */
 export function takeSnapshot(root: Element, box: Element): Pick<Snapshot, 'width' | 'height' | 'pad' | 'images'> {
   const elements = [root, ...root.querySelectorAll('*')];
   if (elements.length > MAX_ELEMENTS) throw new Error(`It has more than ${MAX_ELEMENTS} elements.`);
   const { width, height, left, top } = root.getBoundingClientRect();
   const page = box.getBoundingClientRect();
-  if (width < 1 || height < 1) throw new Error('It rendered nothing that can be seen.');
+  if (width < 1 || height < 1) throw new Error(window.innerWidth === 0 ? NO_ROOM : 'It rendered nothing that can be seen.');
   const measured = measure(elements);
   const line = text(new Map([...stylesOf(box)].filter(([name]) => INHERITED.has(name))), []);
   const [w, h] = [Math.ceil(width) + 2 * PAD, Math.ceil(height) + 2 * PAD];

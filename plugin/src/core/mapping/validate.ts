@@ -45,8 +45,15 @@ export interface ResolvedLink {
   readonly target?: CompareTarget;
 }
 
+/** Links in the order of the sources, whichever was scanned or linked first; those of an unknown source last. */
+function inSourceOrder(links: readonly ComponentLink[], sources: readonly MappingSource[]): ComponentLink[] {
+  const place = new Map(sources.map((s, i) => [s.id, i]));
+  const of = (l: ComponentLink): number => place.get(l.sourceId) ?? sources.length;
+  return [...links].sort((a, b) => of(a) - of(b));
+}
+
 export function resolveLinks(mapping: ComponentMapping, ctx: MappingContext): ResolvedLink[] {
-  return mapping.links.map((link) => {
+  return inSourceOrder(mapping.links, ctx.sources).map((link) => {
     const source = ctx.sources.find((s) => s.id === link.sourceId);
     const chosen = linkMode(link, ctx.sourceModes);
     // A mode is optional; a new one without a name counts as none.

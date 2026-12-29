@@ -31,7 +31,7 @@ const listOf = (ok: (value: unknown) => boolean) => (v: unknown): boolean => Arr
 
 const isStat = (v: unknown): boolean => isRecord(v) && isText(v.label) && isText(v.value);
 const isPicture = (v: unknown): boolean => isRecord(v) && isText(v.label) && isSize(v.width) && isSize(v.height) && optional(v.png, (p) => p instanceof Uint8Array);
-const isGallery = (v: unknown): boolean => isRecord(v) && isText(v.title) && listOf(isPicture)(v.pictures);
+const isGallery = (v: unknown): boolean => isRecord(v) && isText(v.title) && listOf(listOf(isPicture))(v.rows);
 const isCell = (v: unknown): boolean => isRecord(v) && isText(v.text) && optional(v.sub, isText) && optional(v.color, isText);
 const isTable = (v: unknown): boolean => isRecord(v) && isText(v.title) && listOf(isText)(v.columns) && listOf(listOf(isCell))(v.rows);
 

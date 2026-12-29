@@ -5,7 +5,8 @@ import type { ModeTarget, RequestMap } from '../../shared/messages';
 import { withRemoteVariables } from '../inspect/catalog';
 import { createCatalogCache } from '../inspect/catalogCache';
 import type { CatalogCache } from '../inspect/catalogCache';
-import { readComponentSnapshot } from '../inspect/componentSnapshot';
+import { getComponentNode, snapshotFromNode } from '../inspect/componentSnapshot';
+import { withModeSizes } from '../inspect/modeSizes';
 import { renderVariant } from '../inspect/render';
 import { variableUsage } from '../inspect/usage';
 
@@ -32,7 +33,8 @@ export function assertTarget(target: unknown): asserts target is ModeTarget {
 function inspectWith(cache: CatalogCache): Handler<'figma:inspect'> {
   return async (p) => {
     assertTarget(p?.target);
-    const snapshot = await readComponentSnapshot(p.nodeId);
+    const node = await getComponentNode(p.nodeId);
+    const snapshot = await withModeSizes(snapshotFromNode(node), node, p.target);
     const catalog = await withRemoteVariables(await cache.cached(), collectVariableIds(snapshot));
     return snapshotToSpec(snapshot, catalog, p.target);
   };
