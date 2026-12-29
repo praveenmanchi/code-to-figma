@@ -4,7 +4,10 @@ import type { InitInfo } from '../../shared/messages';
 import type { VariableCatalog } from '../../shared/spec';
 import { reduceMapping, withMasters } from './mappingReducer';
 import type { MappingAction } from './mappingReducer';
-import type { AppState, StepId, TokenStatus } from './model';
+import { initialState } from './model';
+import type { AppState, CodeSource, StepId, TokenStatus } from './model';
+import { withSources } from './savedSetup';
+import type { FileSetup } from './savedSetup';
 
 export { configuredSources, folderOf, initialState, isRemovableSource, knownFigmaComponents, libraryLoaded, mappingSources, modeCollectionOf, readyIndexes } from './model';
 export type { AppState, CodeSource, PickedFiles, SourceReader, SourceState, StepId, TokenStatus } from './model';
@@ -22,7 +25,7 @@ export function settingsOf(state: AppState): Settings {
 
 export type Action =
   | { type: 'init'; info: InitInfo }
-  | { type: 'hydrate'; token?: string; connection?: ConnectionMode; libraries?: readonly LibraryFile[]; variablesFileKey?: string }
+  | { type: 'hydrate'; token?: string; connection?: ConnectionMode; libraries?: readonly LibraryFile[]; variablesFileKey?: string; sources?: readonly CodeSource[]; setup?: FileSetup; setupUnreadable?: boolean }
   | { type: 'go'; step: StepId }
   | { type: 'connection'; mode: ConnectionMode; startedAt?: number }
   | { type: 'token'; token: string }
@@ -34,6 +37,10 @@ export type Action =
   | { type: 'local'; summary?: LocalLibrarySummary; error?: string }
   | { type: 'variables-file'; key?: string }
   | { type: 'catalog'; catalog?: VariableCatalog }
+  | { type: 'settings-open' }
+  | { type: 'settings-save' }
+  /** Folders added by the plugin in another Figma file, read when Settings open; known ids are ignored. */
+  | { type: 'sources-found'; sources: readonly CodeSource[] }
   /** Cancel in Settings: puts back everything Settings can change. */
   | { type: 'settings-restore'; settings: Settings }
   | { type: 'storage-error'; error?: string }
@@ -55,6 +62,16 @@ function pickVariablesFile(libraries: readonly LibraryFile[], current: string | 
 
 const isCancelled = (state: AppState, startedAt: number | undefined): boolean => startedAt !== undefined && startedAt !== state.settingsCancelled;
 
+function restore(saved: readonly CodeSource[], setup: FileSetup | undefined): Partial<AppState> {
+  // The first three are always there.
+  const sources = [...initialState.sources.filter((s) => !saved.some((o) => o.id === s.id)), ...saved];
+  if (!setup) return { sources };
+  const { edits, openId, folders: _folders, ...own } = withSources(setup, sources);
+  const { modeCollectionId, knownComponents } = own;
+  // Also when this file has none: the shared one belongs to another Figma file.
+  return { sources, ...own, variablesFileKey: own.variablesFileKey, restored: { edits, settledSources: Object.keys(knownComponents), ...(openId ? { openId } : {}), ...(modeCollectionId ? { modeCollectionId } : {}) } };
+}
+
 function reduce(state: AppState, action: Action): AppState {
   switch (action.type) {
     case 'init':
@@ -67,6 +84,8 @@ function reduce(state: AppState, action: Action): AppState {
         connection: action.connection ?? state.connection,
         libraries: action.libraries ?? state.libraries,
         variablesFileKey: action.variablesFileKey ?? state.variablesFileKey,
+        ...(action.setupUnreadable ? { setupUnreadable: true } : {}),
+        ...restore(action.sources ?? state.sources, action.setup),
       };
     case 'go':
       return { ...state, step: action.step };
@@ -91,9 +110,17 @@ function reduce(state: AppState, action: Action): AppState {
       return { ...state, variablesFileKey: action.key };
     case 'catalog':
       return { ...state, catalog: action.catalog };
+    case 'settings-open':
+      return { ...state, settingsOpen: true };
+    case 'settings-save':
+      return { ...state, settingsOpen: false, touched: true };
+    case 'sources-found': {
+      const added = action.sources.filter((s) => !state.sources.some((o) => o.id === s.id));
+      return state.settingsOpen && added.length > 0 ? { ...state, sources: [...state.sources, ...added] } : state;
+    }
     case 'settings-restore':
       return {
-        ...state, ...action.settings, settingsCancelled: state.settingsCancelled + 1,
+        ...state, ...action.settings, settingsOpen: false, settingsCancelled: state.settingsCancelled + 1,
         // A check that was running then may never report again.
         ...(action.settings.tokenStatus.state === 'checking' ? { tokenStatus: { state: 'none' } } : {}),
       };
@@ -104,10 +131,16 @@ function reduce(state: AppState, action: Action): AppState {
   }
 }
 
-/** Actions that can change which Figma components are known. */
-const LIBRARY_ACTIONS: ReadonlySet<Action['type']> = new Set<Action['type']>(['hydrate', 'connection', 'library-upsert', 'library-remove', 'local']);
+/** Actions that can change which Figma components are known, or put back mappings from before they were. */
+const LIBRARY_ACTIONS: ReadonlySet<Action['type']> = new Set<Action['type']>(['hydrate', 'connection', 'library-upsert', 'library-remove', 'local', 'settings-restore']);
+
+/** What the user does with the components themselves; Settings count when they are saved. */
+const USER_ACTIONS: ReadonlySet<Action['type']> = new Set<Action['type']>([
+  'mapping-upsert', 'mapping-remove', 'mapping-rename', 'mapping-select', 'mapping-master', 'mapping-link-upsert', 'mapping-link-remove', 'link-mode',
+]);
 
 export function reducer(state: AppState, action: Action): AppState {
   const next = reduce(state, action);
-  return LIBRARY_ACTIONS.has(action.type) ? withMasters(next) : next;
+  const touched = next !== state && !state.touched && USER_ACTIONS.has(action.type) ? { ...next, touched: true } : next;
+  return LIBRARY_ACTIONS.has(action.type) ? withMasters(touched) : touched;
 }

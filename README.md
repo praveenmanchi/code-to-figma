@@ -1,0 +1,78 @@
+# Code → Figma
+
+A Figma plugin that compares your real iOS, Android and web components with one Figma component, shows every difference, and lets you match the Figma variables to the code. It never changes your code.
+
+Each code folder is one Figma mode. For example, the iOS button, the Android button and the web button all belong to the same Figma button, and each has its own mode in one variable collection.
+
+## Install
+
+You need [Node.js](https://nodejs.org) and the Figma **desktop** app.
+
+```bash
+cd plugin
+npm install
+npm run build
+```
+
+Then in Figma: **Plugins → Development → Import plugin from manifest…** and choose `plugin/manifest.json`. Start it from **Plugins → Development → Code → Figma**.
+
+After a new build, close the plugin and start it again.
+
+## Set up (once)
+
+1. Open the Figma file with your components and variables, and start the plugin.
+2. Click **Open settings**.
+3. Under **Source code**, choose a folder for iOS, Android and web. Use the ones you have. You can add more, such as a second website. A `.zip` can be dropped too.
+4. Choose the variable collection, and the Figma mode for each folder. Modes with the same name as a folder are filled in for you.
+5. Under **Figma libraries**, use the open file, or connect other files by link. Other files need a Figma access token.
+6. Click **Save settings**, then **Scan components**.
+
+To try it without your own code, use the folders in [`test file`](test%20file/README.md).
+
+## Use it
+
+1. **Components:** check that the right file was found in each folder. Change it if not.
+2. **Open** a component. You see Figma next to the code, and one column per mode.
+3. Change a value: pick a variable from your library, type a value, or click **Match all to code**.
+4. Click **Update variables** to see what will change, and a preview of the report.
+
+React components from web folders are really run for the preview. iOS and Android are drawn from the values in the code.
+
+## What the plugin remembers
+
+When you open the plugin again, it goes on where you stopped.
+
+| Remembered | For |
+|---|---|
+| Code folders and a copy of their code | every Figma file |
+| Figma access token | every Figma file |
+| Connected Figma files | this Figma file. A new file starts with the ones you used last |
+| Variable collection, mode of each folder | this Figma file |
+| Linked components and the files you chose | this Figma file |
+| Values you changed but did not update yet | this Figma file |
+| The component that was open | this Figma file |
+
+- **When your code changes, choose the folder again in Settings.** Figma does not let a plugin open a folder by itself, so it works with its copy. The Components screen shows the date of the copy.
+- **There is room for 5 MB**, the limit Figma gives a plugin. Code is compressed, which often makes it about three times smaller. If a folder does not fit, the plugin says so and you choose it again next time. Choosing only your components folder helps.
+- **Everything stays on this computer.** On another computer you set it up again. Removing a folder in Settings also deletes its copy.
+- The setup of 20 Figma files is kept. After that the oldest one goes, those with values you did not update yet last.
+
+## If something is wrong
+
+| You see | Do this |
+|---|---|
+| "Using your code from …", and your code is newer | Settings → choose the folder again → Save settings → Scan components |
+| "The plugin has no copy of …" | The folder was too large to keep. Choose it again in Settings |
+| "Some settings are not saved" | The message says why. Usually a folder is too large |
+| A component is missing | Check the folder in Settings. Only Swift, Android XML, TSX/JSX and CSS are read |
+| A web component is drawn instead of run | The reason is under the picture, often an npm package the preview does not have |
+| The plugin looks old after a build | Close it and start it again |
+
+## Not working yet
+
+- **Update variables** does not change a real Figma branch yet, and the report is not placed on the canvas. The plugin says so and changes nothing.
+
+## More
+
+- [`plugin/README.md`](plugin/README.md): for developers
+- [`docs/multi-source-mapping.md`](docs/multi-source-mapping.md): how folders, components and modes belong together

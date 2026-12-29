@@ -5,7 +5,10 @@
 import { STORAGE_KEYS } from '../../shared/messages';
 import type { ConnectionMode, LibraryFile } from '../../shared/types';
 import type { Bridge } from '../bridge';
-import type { Action, AppState } from './reducer';
+import type { Action, AppState, CodeSource } from './reducer';
+import { savedReader } from './savedCode';
+import { parseSetup, parseSources, SOURCES_KEY } from './savedSetup';
+import type { SavedSource } from './savedSetup';
 
 export const VARIABLES_FILE_KEY = 'c2f.variablesFileKey';
 
@@ -63,15 +66,44 @@ function hydrateAction(values: Readonly<Record<string, unknown>>): HydrateAction
   };
 }
 
+interface StoredSetup {
+  readonly action: Pick<HydrateAction, 'sources' | 'setup' | 'setupUnreadable'>;
+  readonly error?: string;
+}
+
+function toSource(bridge: Bridge, { folder, ...info }: SavedSource): CodeSource {
+  if (!folder) return { ...info, state: { status: 'empty' } };
+  return { ...info, state: { status: 'picked', rootLabel: folder.label }, read: savedReader(bridge, info.id, folder.label), saved: folder };
+}
+
+/** The code folders as they are stored now: the plugin can also be open in another Figma file. Never rejects. */
+export async function findSources(bridge: Bridge): Promise<CodeSource[]> {
+  // Without the list, Settings show the folders this run knows; saving reads it again.
+  const list = await bridge.request('storage:get', { key: SOURCES_KEY }).catch(() => undefined);
+  return (parseSources(list) ?? []).map((s) => toSource(bridge, s));
+}
+
+/** Code folders, and what was set up for this Figma file. The code itself is read when it is scanned. */
+async function readSetup(bridge: Bridge): Promise<StoredSetup> {
+  try {
+    const [list, stored] = await Promise.all([bridge.request('storage:get', { key: SOURCES_KEY }), bridge.request('setup:get', {})]);
+    const sources = parseSources(list);
+    const setup = parseSetup(stored);
+    return { action: { ...(sources ? { sources: sources.map((s) => toSource(bridge, s)) } : {}), ...(setup ? { setup } : {}) } };
+  } catch (e: unknown) {
+    return { action: { setupUnreadable: true }, error: `Your code folders and setup could not be read: ${messageOf(e)}. They will not be overwritten this session.` };
+  }
+}
+
 /** Reads every persisted key independently; never rejects. */
 export async function readStored(bridge: Bridge): Promise<Hydration> {
-  const reads = await Promise.all(PERSISTED.map((f) => readKey(bridge, f.key)));
+  const [reads, setup] = await Promise.all([Promise.all(PERSISTED.map((f) => readKey(bridge, f.key))), readSetup(bridge)]);
   const values = Object.fromEntries(reads.flatMap((r) => (r.ok ? [[r.key, r.value] as const] : [])));
   const failures = reads.flatMap((r) => (r.ok ? [] : [r]));
-  const action = hydrateAction(values);
-  if (failures.length === 0) return { action, unreadable: [] };
+  const action = { ...hydrateAction(values), ...setup.action };
+  if (failures.length === 0) return { action, unreadable: [], ...(setup.error ? { error: setup.error } : {}) };
   const names = failures.map((f) => labelOf(f.key)).join(', ');
-  const error = `Saved settings could not be read (${names}): ${failures[0].error}. They will not be overwritten this session.`;
+  const error = `Saved settings could not be read (${names}): ${failures[0].error}. They will not be overwritten this session.${setup.error ? ` ${setup.error}` : ''}`;
   return { action, unreadable: failures.map((f) => f.key), error };
 }
 

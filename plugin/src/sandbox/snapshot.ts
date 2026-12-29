@@ -1,6 +1,8 @@
 // Turns the rendered component into pictures that need no styles, scripts or fonts of their own: SVG with resolved styles.
 import { SNAPSHOT_PARTS } from '../core/webrender/types';
 import type { Snapshot, SnapshotPart } from '../core/webrender/types';
+import { partRules } from './partRules';
+import type { PartRule } from './partRules';
 
 const MAX_ELEMENTS = 400;
 /** Taken over from the parent when left out, so they are always written. */
@@ -9,15 +11,22 @@ const INHERITED = new Set([
   'text-align', 'text-indent', 'text-transform', 'text-shadow', 'white-space', 'white-space-collapse', 'text-wrap-mode', 'visibility', 'direction', 'list-style-type', 'list-style-position',
   'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'stroke-opacity', '-webkit-text-fill-color', '-webkit-font-smoothing', 'word-break', 'overflow-wrap', 'tab-size', 'border-collapse', 'border-spacing', 'text-anchor', 'writing-mode',
 ]);
-/** Zero only as long as there is no line style, so "same as without styles" says nothing about them. */
-const LINE_WIDTHS = new Set(['border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width', 'outline-width', 'column-rule-width']);
+/** What they are without a style sheet depends on the text colour, the text size or the place, so "same as without styles" says nothing about them. */
+const RELATIVE = new Set([
+  'width', 'height', 'min-width', 'min-height', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'transform-origin',
+  'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color', 'outline-color', 'text-decoration-color', 'column-rule-color', 'text-emphasis-color',
+  'border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width', 'outline-width', 'column-rule-width']);
 const SKIPPED = /^(transition|animation|cursor|pointer-events|will-change|perspective-origin|inline-size|block-size|min-inline|min-block|max-inline|max-block|padding-inline|padding-block|margin-inline|margin-block|border-inline|border-block|border-start|border-end|inset-inline|inset-block)/;
 
 type Styles = ReadonlyMap<string, string>;
 
+const FILL = '-webkit-text-fill-color';
+
 function stylesOf(el: Element, pseudo?: string): Styles {
   const computed = getComputedStyle(el, pseudo);
-  return new Map(Array.from(computed).filter((name) => !name.startsWith('--') && !SKIPPED.test(name)).map((name) => [name, computed.getPropertyValue(name)]));
+  const styles = Array.from(computed).filter((name) => !name.startsWith('--') && !SKIPPED.test(name)).map((name) => [name, computed.getPropertyValue(name)] as const);
+  // Written as a colour, it would also cover placeholders and list markers.
+  return new Map(styles.map(([name, value]) => [name, name === FILL && value === computed.color ? 'currentcolor' : value]));
 }
 
 /** What a browser gives an element without any style sheet. */
@@ -66,6 +75,23 @@ interface Measured {
   readonly own: Styles;
   readonly before?: Styles;
   readonly after?: Styles;
+  readonly placeholder?: Styles;
+  readonly marker?: Styles;
+  /** Rules for the parts of sliders and progress bars, which have no computed styles. */
+  readonly parts: readonly PartRule[];
+}
+
+const TEXT_ONLY = new Set(['color', 'opacity', FILL, 'font-family', 'font-size', 'font-style', 'font-weight', 'letter-spacing', 'text-transform']);
+const textStyles = (el: Element, pseudo: string): Styles => new Map([...stylesOf(el, pseudo)].filter(([name]) => TEXT_ONLY.has(name)));
+
+/** A native control stays native as long as nobody gave it a border or background. */
+const NATIVE = 'button, input, select, textarea, progress, meter';
+const isBoxPaint = (name: string): boolean => /^(border-(top|right|bottom|left)-(color|style|width)|background-color)$/.test(name);
+
+function ownStyles(source: Element, base: Styles): Styles {
+  const all = stylesOf(source);
+  const untouched = source.matches(NATIVE) && [...all].every(([name, value]) => !isBoxPaint(name) || base.get(name) === value);
+  return new Map([...all].filter(([name, value]) => !(untouched && isBoxPaint(name)) && (INHERITED.has(name) || RELATIVE.has(name) || base.get(name) !== value)));
 }
 
 function pseudoStyles(el: Element, pseudo: '::before' | '::after'): Styles | undefined {
@@ -76,9 +102,13 @@ function pseudoStyles(el: Element, pseudo: '::before' | '::after'): Styles | und
 function measure(elements: readonly Element[]): Measured[] {
   const baseline = createBaseline();
   return elements.map((source) => {
-    const base = baseline(source);
-    const own = new Map([...stylesOf(source)].filter(([name, value]) => INHERITED.has(name) || LINE_WIDTHS.has(name) || base.get(name) !== value));
-    return { source, own, before: pseudoStyles(source, '::before'), after: pseudoStyles(source, '::after') };
+    const own = ownStyles(source, baseline(source));
+    return {
+      source, own, before: pseudoStyles(source, '::before'), after: pseudoStyles(source, '::after'),
+      ...(source.matches('[placeholder]') ? { placeholder: textStyles(source, '::placeholder') } : {}),
+      ...(own.get('display') === 'list-item' || source.localName === 'li' ? { marker: textStyles(source, '::marker') } : {}),
+      parts: partRules(source),
+    };
   });
 }
 
@@ -91,25 +121,32 @@ function copyValue(from: Element, to: Element): void {
     to.setAttribute('value', from.value);
     to.toggleAttribute('checked', from.checked);
   } else if (from instanceof HTMLTextAreaElement) to.textContent = from.value;
+  else if (from instanceof HTMLOptionElement) to.toggleAttribute('selected', from.selected);
 }
 
 function markup(root: Element, measured: readonly Measured[], part: SnapshotPart): string {
   const copy = root.cloneNode(true) as Element;
   const copies = [copy, ...copy.querySelectorAll('*')];
   const rules: string[] = [];
-  measured.forEach(({ source, own, before, after }, i) => {
+  measured.forEach(({ source, own, before, after, placeholder, marker, parts }, i) => {
     const el = copies[i];
     Array.from(el.attributes).filter((a) => a.name === 'class' || a.name === 'id' || a.name.startsWith('on')).forEach((a) => {
       // Gradients and masks are referred to by id.
       if (a.name !== 'id' || !source.closest('svg')) el.removeAttribute(a.name);
     });
     copyValue(source, el);
-    const changes = layer(part, source.matches(ICONS), i === 0);
-    el.setAttribute('style', text(own, changes));
-    ([['before', before], ['after', after]] as const).forEach(([name, styles]) => {
+    const isIcon = source.matches(ICONS);
+    el.setAttribute('style', text(own, layer(part, isIcon, i === 0)));
+    // The outline of the component goes around the component only.
+    const changes = layer(part, isIcon, false);
+    ([['before', before], ['after', after], ['placeholder', placeholder], ['marker', marker]] as const).forEach(([name, styles]) => {
       if (!styles) return;
       el.setAttribute('data-c2f', String(i));
       rules.push(`[data-c2f="${i}"]::${name}{${text(styles, changes)}}`);
+    });
+    parts.forEach((p) => {
+      el.setAttribute('data-c2f', String(i));
+      rules.push(`[data-c2f="${i}"]{${p.variables}}[data-c2f="${i}"]${p.pseudo}{${p.style}${changes.map(([name, value]) => `;${name}:${value} !important`).join('')}}`);
     });
   });
   copy.querySelectorAll('script, style, link, iframe, object, embed').forEach((el) => el.remove());
@@ -132,7 +169,8 @@ export function takeSnapshot(root: Element, box: Element): Pick<Snapshot, 'width
   const [w, h] = [Math.ceil(width) + 2 * PAD, Math.ceil(height) + 2 * PAD];
   const image = (part: SnapshotPart): string => {
     // Same line as in the frame, moved so that the component itself starts at the edge: its margins are not part of it.
-    const at = `position:absolute;left:${PAD - (left - page.left)}px;top:${PAD - (top - page.top)}px;width:${Math.ceil(page.width)}px`;
+    // "contain" makes elements with a fixed position count from here, as they did from the edge of the frame.
+    const at = `contain:layout;position:absolute;left:${PAD - (left - page.left)}px;top:${PAD - (top - page.top)}px;width:${Math.ceil(page.width)}px`;
     const body = `<div xmlns="http://www.w3.org/1999/xhtml" style="${attribute(`${line};${at}`)}">${markup(root, measured, part)}</div>`;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><foreignObject width="${w}" height="${h}">${body}</foreignObject></svg>`;
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;

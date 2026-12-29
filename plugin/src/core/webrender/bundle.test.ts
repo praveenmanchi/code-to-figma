@@ -79,6 +79,22 @@ describe('globalStyles', () => {
     const list = files({ 'a/theme.css': '@import "tailwindcss";', 'b/theme.css': '@import "tailwindcss";', 'b/src/main.tsx': "import './reset.css';", 'b/src/reset.css': '', 'b/unused.css': '' });
     expect(globalStyles(list, 'b/ui/X.tsx').styles).toEqual(['b/theme.css', 'b/src/reset.css']);
   });
+  it('does not mistake the index file of a component for the app', () => {
+    const list = files({ 'styles/globals.css': ':root{--brand:red}', 'components/Card/index.tsx': "import './Card.css';", 'components/Card/Card.css': 'button{font-size:30px}', 'components/Btn/index.tsx': "import './Btn.css';", 'components/Btn/Btn.css': '.b{color:var(--brand)}' });
+    expect(globalStyles(list, 'components/Btn/index.tsx').styles).toEqual(['styles/globals.css']);
+  });
+  it('adds the file that sets a missing custom property', () => {
+    const list = files({ 'src/index.tsx': "import './app.css';", 'src/app.css': '', 'tokens.css': ':root{--brand:red}', 'print.css': 'b{color:red}' });
+    expect(globalStyles(list, 'src/Btn.tsx', ['.b{color:var(--brand)}']).styles).toEqual(['tokens.css', 'src/app.css']);
+  });
+  it('follows tokens through files, but leaves other components out', () => {
+    const list = files({ 'src/main.tsx': "import './app.css';", 'src/app.css': '', 't/a.css': ':root{--primary:var(--blue)}', 't/b.css': ':root{--blue:#00f}', 'c/Card.tsx': "import './Card.css';", 'c/Card.css': '.card{--primary:red} button{font-size:30px}' });
+    expect(globalStyles(list, 'c/Btn.tsx', ['.b{color:var(--primary)}']).styles).toEqual(['t/b.css', 't/a.css', 'src/app.css']);
+  });
+  it('keeps the tokens a theme provider or an app file imports', () => {
+    expect(globalStyles(files({ 'theme/Provider.tsx': "import './t.css';", 'theme/t.css': ':root{--p:red}' }), 'c/Btn.tsx').styles).toEqual(['theme/t.css']);
+    expect(globalStyles(files({ 'ui/App.tsx': "import './t.css';", 'ui/t.css': 'b{color:red}' }), 'c/Btn.tsx').styles).toEqual(['ui/t.css']);
+  });
   it('takes every plain style sheet when nothing says which ones are used', () => {
     expect(globalStyles(files({ 'a.css': '', 'b.css': '', 'c.module.css': '' }), 'X.tsx')).toEqual({ styles: ['a.css', 'b.css'], tailwind: false });
   });

@@ -1,5 +1,5 @@
 // Gives the previews the pictures of the web components of the scanned code folders.
-import { createContext, useContext, useEffect, useMemo, useReducer, useState } from 'react';
+import { createContext, useContext, useMemo, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import type { SnapshotPart } from '../../core/webrender/types';
 import type { SourceFile, SourceId } from '../../shared/types';
@@ -30,13 +30,16 @@ export function PicturesProvider({ run, children }: { run?: Parameters<typeof cr
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
+const NOTHING = () => () => undefined;
+const ZERO = () => 0;
+
 export type PictureOf = (code: { readonly run?: CodeRun }) => RenderState | undefined;
 
 /** Undefined for code that cannot be run here: iOS, Android and folders without React. */
 export function usePictures(): PictureOf {
   const pictures = useContext(Ctx);
-  const [, refresh] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => pictures?.renderer.subscribe(refresh), [pictures]);
+  // Also sees a picture that was finished between the first render and subscribing.
+  useSyncExternalStore(pictures?.renderer.subscribe ?? NOTHING, pictures?.renderer.version ?? ZERO);
   return ({ run }) => {
     const files = run && pictures?.filesOf(run.sourceId);
     return files ? pictures?.renderer.get(files, run.request) : undefined;

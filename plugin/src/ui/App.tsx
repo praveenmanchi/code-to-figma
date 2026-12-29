@@ -6,6 +6,8 @@ import { Header, HelpDialog, ResizeHandle } from './components';
 import type { FlowStep } from './components';
 import type { DiagnosticResult, Platform } from '../shared/types';
 import { useScan } from './hooks/useScan';
+import { useRestore } from './hooks/useRestore';
+import { useSavedSetup } from './hooks/useSavedSetup';
 import { runUiChecks } from './lib/envChecks';
 import { ComponentsScreen } from './screens/ComponentsScreen';
 import { ReportScreen } from './screens/ReportScreen';
@@ -17,6 +19,7 @@ import { UpdatedScreen } from './screens/UpdatedScreen';
 import { VariablesScreen } from './screens/VariablesScreen';
 import { PicturesProvider } from './render/pictures';
 import { AppProvider, useApp } from './state/AppContext';
+import { findSources } from './state/persistence';
 import { configuredSources, libraryLoaded, settingsOf } from './state/reducer';
 import type { AppState, StepId } from './state/reducer';
 import type { Settings } from './state/reducer';
@@ -46,6 +49,11 @@ export function stepAfterSettings(state: AppState): StepId {
   if (sources.length === 0 || !libraryLoaded(state)) return 1;
   if (state.step <= 2 || sources.some((s) => s.state.status !== 'ready')) return 2;
   return state.step;
+}
+
+/** Date of the oldest copy the plugin works with; undefined when every folder was chosen in this run. */
+function oldestCopy(state: AppState): string | undefined {
+  return state.sources.flatMap((s) => (s.saved?.savedAt && s.state.status === 'ready' ? [s.saved.savedAt] : [])).sort()[0];
 }
 
 const mainFailure = (e: unknown): DiagnosticResult[] => [{ id: 'main', label: 'Main thread', status: 'fail', detail: e instanceof Error ? e.message : 'No response' }];
@@ -78,7 +86,16 @@ function Screens({ samples }: Pick<AppProps, 'samples'>) {
   const scanning = state.sources.some((s) => s.state.status === 'scanning');
   // Cancel must not put back a half-done scan, so during one its progress is shown instead.
   // Saved settings that arrive while Settings are open would be lost on Cancel, so they are awaited.
-  const openSettings = (): void => (!state.hydrated ? undefined : scanning ? go(2) : setBefore((b) => b ?? settingsOf(state)));
+  const openSettings = (): void => {
+    if (!state.hydrated || before) return;
+    if (scanning) {
+      go(2);
+      return;
+    }
+    setBefore(settingsOf(state));
+    dispatch({ type: 'settings-open' });
+    if (!state.setupUnreadable) void findSources(bridge).then((sources) => dispatch({ type: 'sources-found', sources }));
+  };
   const step = useRef(state.step);
   step.current = state.step;
 
@@ -88,6 +105,8 @@ function Screens({ samples }: Pick<AppProps, 'samples'>) {
     // A failed folder is explained on the Scan screen. Whoever went elsewhere in the meantime stays there.
     if (step.current === from) go(ok ? 3 : 2);
   };
+  const restoring = useRestore(scan, variables, go);
+  useSavedSetup({ restoring, edits: variables.allEdits, openId: state.step === 4 ? variables.mapping?.mapping.id : undefined });
   const useSamples = (): void => {
     openSettings();
     if (scanning) return;
@@ -100,14 +119,14 @@ function Screens({ samples }: Pick<AppProps, 'samples'>) {
         <SettingsScreen
           api={builder}
           onCancel={() => { dispatch({ type: 'settings-restore', settings: before }); setBefore(undefined); }}
-          onSave={() => { setBefore(undefined); go(stepAfterSettings(state)); }}
+          onSave={() => { dispatch({ type: 'settings-save' }); setBefore(undefined); go(stepAfterSettings(state)); }}
         />
       );
     }
     switch (state.step) {
       case 1: return <StartScreen state={state} onSettings={openSettings} onContinue={() => go(stepAfterSettings(state))} onSample={samples ? useSamples : undefined} />;
-      case 2: return <ScanScreen state={state} api={builder} onScan={() => void scanAndList()} onContinue={() => go(3)} onEdit={openSettings} />;
-      case 3: return <ComponentsScreen api={builder} scanning={scanning} onOpen={(id) => { variables.open(id); go(4); }} onScan={() => void scanAndList()} />;
+      case 2: return <ScanScreen state={state} api={builder} restoring={restoring} onScan={() => void scanAndList()} onContinue={() => go(3)} onEdit={openSettings} />;
+      case 3: return <ComponentsScreen api={builder} scanning={scanning} savedAt={oldestCopy(state)} storageError={state.storageError} onSettings={openSettings} onOpen={(id) => { variables.open(id); go(4); }} onScan={() => void scanAndList()} />;
       case 4: return <VariablesScreen api={variables} builder={builder} onBack={() => go(3)} onSettings={openSettings} onUpdate={() => setOverlay('update')} />;
       default:
         if (!variables.updated) return <VariablesScreen api={variables} builder={builder} onBack={() => go(3)} onSettings={openSettings} onUpdate={() => setOverlay('update')} />;

@@ -7,7 +7,7 @@ import { modeCollectionOf } from '../state/reducer';
 import type { Action, AppState } from '../state/reducer';
 
 export function useModeDefaults(state: AppState, dispatch: Dispatch<Action>, collections: readonly CollectionSummary[]): void {
-  const { sources, sourceModes } = state;
+  const { sources, sourceModes, restored } = state;
   const collection = modeCollectionOf(state, collections);
 
   useEffect(() => {
@@ -17,14 +17,17 @@ export function useModeDefaults(state: AppState, dispatch: Dispatch<Action>, col
   }, [collection, collections, sources, dispatch]);
 
   // Each label is tried once per collection, so a mode the user cleared does not come back; an added or renamed source is new.
-  const tried = useRef<ReadonlySet<string>>(new Set());
+  const tried = useRef<ReadonlySet<string>>();
   useEffect(() => {
     if (!collection) return;
     const keyOf = (s: AppState['sources'][number]): string => `${collection.id}|${s.id}|${s.label}`;
-    const fresh = sources.filter((s) => !tried.current.has(keyOf(s)));
+    // Also one that was cleared before the plugin was closed.
+    tried.current ??= new Set(restored?.modeCollectionId === collection.id ? sources.filter((s) => restored.settledSources.includes(s.id)).map(keyOf) : []);
+    const before = tried.current;
+    const fresh = sources.filter((s) => !before.has(keyOf(s)));
     // Only existing sources are remembered: the id of a removed source can be given to another folder.
     tried.current = new Set(sources.map(keyOf));
     const modes = suggestSourceModes(fresh.filter((s) => !sourceModes[s.id]), collection, sourceModes);
     if (Object.keys(modes).length > 0) dispatch({ type: 'source-modes', modes });
-  }, [collection, sources, sourceModes, dispatch]);
+  }, [collection, sources, sourceModes, restored, dispatch]);
 }

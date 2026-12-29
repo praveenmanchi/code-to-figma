@@ -1,8 +1,8 @@
-// Runs one job in a frame of its own: no access to the plugin, the token or the network. The frame is removed afterwards.
+// Runs one job in a frame of its own: no access to the plugin or the token. Its policy blocks requests, and the one in ui.html
+// (frame-src) keeps it from going to another address. This is for code the user trusts enough to work on, not for hostile code. The frame is removed afterwards.
 import script from 'virtual:c2f-sandbox';
 import { SNAPSHOT_PARTS } from '../../core/webrender/types';
 import type { SandboxJob, SandboxReply, Snapshot } from '../../core/webrender/types';
-import { markSandboxWindow } from './sandboxWindows';
 
 const POLICY = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:";
 const TIMEOUT_MS = 8000;
@@ -40,10 +40,13 @@ export function runInFrame(job: SandboxJob, timeoutMs = TIMEOUT_MS): Promise<San
     frame.title = 'Component preview';
     // Laid out at a desktop size, but never seen.
     frame.style.cssText = 'position:fixed;left:0;top:0;width:1280px;height:800px;border:0;visibility:hidden;pointer-events:none;z-index:-1';
+    const focused = document.activeElement;
     const finish = (reply: SandboxReply): void => {
+      const tookFocus = document.activeElement === frame;
       clearTimeout(timer);
       window.removeEventListener('message', onMessage);
       frame.remove();
+      if (tookFocus && focused instanceof HTMLElement) focused.focus({ preventScroll: true });
       resolve(reply);
     };
     const onMessage = (event: MessageEvent): void => {
@@ -55,6 +58,5 @@ export function runInFrame(job: SandboxJob, timeoutMs = TIMEOUT_MS): Promise<San
     window.addEventListener('message', onMessage);
     frame.srcdoc = frameHtml(job);
     document.body.appendChild(frame);
-    markSandboxWindow(frame.contentWindow);
   });
 }

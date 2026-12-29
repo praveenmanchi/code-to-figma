@@ -67,8 +67,8 @@ function updateLink(state: AppState, mappingId: string, linkId: string, update: 
 }
 
 /** A cleared source also forgets its folder. */
-function withState({ read, ...source }: CodeSource, state: SourceState): CodeSource {
-  return { ...source, ...(read && state.status !== 'empty' ? { read } : {}), state };
+function withState({ read, saved, ...source }: CodeSource, state: SourceState): CodeSource {
+  return { ...source, ...(read && state.status !== 'empty' ? { read, ...(saved ? { saved } : {}) } : {}), state };
 }
 
 function setSource(state: AppState, id: SourceId, source: SourceState): AppState {
@@ -184,7 +184,7 @@ function reduceSources(state: AppState, action: MappingAction): AppState | undef
     case 'source-pick':
       return {
         ...state,
-        sources: state.sources.map((s) => (s.id === action.id ? { ...s, read: action.read, state: { status: 'picked', rootLabel: action.rootLabel } } : s)),
+        sources: state.sources.map(({ saved, ...s }) => (s.id !== action.id ? { ...s, ...(saved ? { saved } : {}) } : { ...s, read: action.read, state: { status: 'picked', rootLabel: action.rootLabel } })),
       };
     default:
       return undefined;

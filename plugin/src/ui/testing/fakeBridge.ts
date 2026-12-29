@@ -17,6 +17,8 @@ export function createFakeBridge(handlers: FakeHandlers = {}): FakeBridge {
   const defaults: FakeHandlers = {
     'storage:get': (p) => store.get(p.key) ?? null,
     'storage:set': (p) => { store.set(p.key, p.value); return null; },
+    'setup:get': () => store.get('setup') ?? null,
+    'setup:set': (p) => { store.set('setup', p.value); return null; },
     'storage:delete': (p) => { store.delete(p.key); return null; },
   };
   return {

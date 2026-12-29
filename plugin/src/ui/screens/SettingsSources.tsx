@@ -5,6 +5,7 @@ import { Badge, Button, Card, CardHeader, CardNote, Input, LineIcon, ModePicker,
 import { useViewSize } from '../hooks/useViewSize';
 import type { ScanApi } from '../hooks/useScan';
 import { PLATFORM_LABEL } from '../lib/platforms';
+import { formatDay } from '../lib/dates';
 import { plural } from '../lib/diffFormat';
 import { folderOf, isRemovableSource } from '../state/reducer';
 import type { AppState, CodeSource } from '../state/reducer';
@@ -48,8 +49,8 @@ function status(source: CodeSource): JSX.Element | null {
   return <Badge tone="green">Connected</Badge>;
 }
 
-const detail = ({ state }: CodeSource): string => {
-  if (state.status === 'ready') return plural(state.index.components.length, 'component');
+const detail = ({ state, saved }: CodeSource): string => {
+  if (state.status === 'ready') return `${plural(state.index.components.length, 'component')}${saved?.savedAt ? `, code from ${formatDay(saved.savedAt)}` : ''}`;
   return state.status === 'empty' ? 'No folder yet' : state.status === 'error' ? 'Choose it again' : 'Not scanned yet';
 };
 

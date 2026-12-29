@@ -38,6 +38,10 @@ export interface RequestMap {
   'storage:get': { req: { key: string }; res: unknown };
   'storage:set': { req: { key: string; value: unknown }; res: null };
   'storage:delete': { req: { key: string }; res: null };
+  /** What was set up for the open file; null when nothing was. */
+  'setup:get': { req: Record<string, never>; res: unknown };
+  /** `unsaved`: it holds values the user has not updated yet, so it is kept longest. */
+  'setup:set': { req: { value: unknown; unsaved?: boolean }; res: null };
   'library:local-summary': { req: Record<string, never>; res: LocalLibrarySummary };
   'library:create-extension': { req: { parentCollectionId: string; name: string }; res: CollectionSummary };
   'diagnostics:run': { req: { includeExtendProbe: boolean }; res: DiagnosticResult[] };

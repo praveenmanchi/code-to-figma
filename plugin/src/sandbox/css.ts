@@ -5,29 +5,12 @@ import preflightCss from 'tailwindcss/preflight.css?raw';
 import themeCss from 'tailwindcss/theme.css?raw';
 import utilitiesCss from 'tailwindcss/utilities.css?raw';
 import type { Bundle } from '../core/webrender/types';
+import { hasTailwindCss, modernise, V3, withoutClasses } from './tailwind3';
 
 const OWN: Readonly<Record<string, string>> = {
   tailwindcss: indexCss, 'tailwindcss/index.css': indexCss, 'tailwindcss/preflight': preflightCss, 'tailwindcss/preflight.css': preflightCss,
   'tailwindcss/theme': themeCss, 'tailwindcss/theme.css': themeCss, 'tailwindcss/utilities': utilitiesCss, 'tailwindcss/utilities.css': utilitiesCss,
 };
-
-/** What Tailwind 3 has different names or sizes for. */
-const V3 = `@theme default {
-  --radius-sm: 0.125rem; --radius: 0.25rem;
-  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05); --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
-  --default-ring-width: 3px; --default-ring-color: rgb(59 130 246 / 0.5);
-}
-@layer base { *, ::before, ::after { border-color: #e5e7eb; } }
-`;
-
-const V3_LINE = /@tailwind\s+(base|components|utilities|variants|screens)\s*;/g;
-
-/** "@tailwind base;" and so on, as the current version writes them. */
-export function modernise(css: string, config: string | undefined): string {
-  if (!/@tailwind\s+(base|components)\b/.test(css)) return css;
-  const rest = css.replace(V3_LINE, '');
-  return `@import "tailwindcss";\n${config ? `@config "/${config}";\n` : ''}${V3}${rest}`;
-}
 
 const join = (base: string, id: string): string => {
   const parts = id.startsWith('/') ? [] : base.split('/').filter(Boolean);
@@ -42,14 +25,25 @@ export interface CompiledCss {
 
 const entryOf = (bundle: Bundle): string => {
   const entries = bundle.styles.map((path) => `@import "/${path}";`).join('\n');
-  const hasTailwind = bundle.styles.some((s) => /@tailwind\s|tailwindcss/.test(bundle.cssFiles.find((c) => c.path === s)?.content ?? ''));
-  // Only a config was found: the style sheet that loads Tailwind is not in the folder.
-  return bundle.tailwind && !hasTailwind ? `@import "tailwindcss";\n${bundle.config ? `@config "/${bundle.config}";\n` : ''}${V3}${entries}` : entries;
+  return bundle.tailwind && !hasTailwindCss(bundle) ? `@import "tailwindcss";\n${bundle.config ? `@config "/${bundle.config}";\n` : ''}${V3}${entries}` : entries;
 };
 
-export async function compileCss(bundle: Bundle, classes: readonly string[], load: (path: string) => unknown): Promise<CompiledCss> {
+const UNKNOWN = /Cannot apply unknown utility class [`'"]?([^`'"\s]+)/;
+
+/** One class that Tailwind does not know in an "@apply" is left out, instead of losing all styles. */
+export async function compileCss(bundle: Bundle, classes: readonly string[], load: (path: string) => unknown, unknown: ReadonlySet<string> = new Set()): Promise<CompiledCss> {
+  try {
+    return await compileOnce(bundle, classes, load, unknown);
+  } catch (e: unknown) {
+    const name = e instanceof Error ? UNKNOWN.exec(e.message)?.[1] : undefined;
+    if (name === undefined || unknown.has(name)) throw e;
+    return compileCss(bundle, classes, load, new Set([...unknown, name]));
+  }
+}
+
+async function compileOnce(bundle: Bundle, classes: readonly string[], load: (path: string) => unknown, unknown: ReadonlySet<string>): Promise<CompiledCss> {
   const files = new Map(bundle.cssFiles.map((c) => [c.path, c.content]));
-  const notes = new Set<string>();
+  const notes = new Set<string>(unknown.size > 0 ? [`Tailwind does not know ${[...unknown].join(', ')}, used with @apply, so it is left out.`] : []);
   const loadStylesheet = async (id: string, base: string) => {
     const own = OWN[id];
     if (own !== undefined) return { path: id, base, content: own };
@@ -59,7 +53,7 @@ export async function compileCss(bundle: Bundle, classes: readonly string[], loa
       notes.add(`The styles of ${id} are not in the code folder, so they are left out.`);
       return { path: id, base, content: '' };
     }
-    return { path, base: dirOf(path), content: modernise(files.get(path) ?? '', bundle.config) };
+    return { path, base: dirOf(path), content: withoutClasses(modernise(files.get(path) ?? '', bundle.config), unknown) };
   };
   const loadModule = async (id: string, base: string, kind: 'plugin' | 'config') => {
     const path = join(base, id);

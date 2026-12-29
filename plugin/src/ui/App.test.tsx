@@ -1,5 +1,6 @@
 // The whole flow on the sample data, in a large and a small window.
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { parseSetup } from './state/savedSetup';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App, stepAfterSettings } from './App';
 import type { Bridge } from './bridge';
@@ -247,6 +248,47 @@ describe('App', () => {
     await act(async () => read());
     await waitFor(() => expect(button('Open settings')).toBeEnabled());
   });
+
+  it('goes on where it was after the plugin was closed', async () => {
+    const store = new Map<string, unknown>();
+    const run = () => render(<App bridge={createMockBridge(0, DEMO_SCENE, store)} samples={sampleFolders} />);
+    const first = run();
+    await screen.findByText('Using the open file');
+    click('Use sample data');
+    await waitFor(() => expect(screen.getByLabelText('Figma mode for Shop')).toHaveDisplayValue('Shop'));
+    expect(store.size).toBe(0);
+    click('Save settings');
+    await heading('Ready to scan');
+    click('Scan components');
+    await heading('Components in your code');
+    expect(screen.queryByText(/^Using your code from/)).toBeNull();
+    click('Open Button');
+    await screen.findByRole('button', { name: 'Background, Android: blue/500' });
+    click('Match all to code');
+    await waitFor(() => expect(parseSetup(store.get('c2f.file.mock'))).toMatchObject({ openId: 'button', edits: expect.objectContaining({}) }));
+    await waitFor(() => expect(JSON.stringify(store.get('c2f.sources'))).toContain('"label":"Shop","folder"'));
+    first.unmount();
+
+    const second = run();
+    await heading('Button');
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('11 values changed. 0 still differ from code.'));
+    click(/All components/);
+    expect(await screen.findByText(/^Using your code from/)).toBeInTheDocument();
+    click('Settings');
+    expect(screen.getByLabelText('Figma mode for Shop')).toHaveDisplayValue('Shop');
+    expect(screen.getByText('4 folders and 1 Figma file are ready.')).toBeInTheDocument();
+    click('Remove Shop');
+    click('Save settings');
+    await waitFor(() => expect(store.has('c2f.code.web-2')).toBe(false));
+    await waitFor(() => expect(JSON.stringify(store.get('c2f.sources'))).not.toContain('Shop'));
+    second.unmount();
+
+    store.delete('c2f.code.ios');
+    run();
+    expect(await screen.findByText(/The plugin has no copy of/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue without it' }));
+    await heading('Components in your code');
+  }, 20_000);
 
   it('says on the start screen that the open file could not be read', async () => {
     const state = await demoState();

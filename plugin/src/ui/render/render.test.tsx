@@ -8,7 +8,6 @@ import { pictureNotes } from '../screens/PictureNotes';
 import { frameHtml, readReply, runInFrame } from './frame';
 import { realBox } from './pictures';
 import { createRenderer } from './renderer';
-import { isSandboxWindow } from './sandboxWindows';
 
 vi.mock('virtual:c2f-sandbox', () => ({ default: 'window.x = "</script>";' }));
 
@@ -59,19 +58,26 @@ describe('runInFrame', () => {
     expect(await runInFrame(JOB, 5)).toEqual({ ok: false, reason: 'It did not finish in time.' });
     expect(document.querySelector('iframe')).toBeNull();
   });
-  it('is not listened to by the bridge to Figma', async () => {
+  it('gives the keyboard focus back when the frame took it', async () => {
+    const input = document.body.appendChild(document.createElement('input'));
+    input.focus();
+    const done = runInFrame(JOB, 20);
+    frame().focus();
+    await done;
+    expect(document.activeElement).toBe(input);
+    input.remove();
+  });
+  it('cannot answer for Figma, nor can a frame inside it', () => {
     const bridge = createPluginBridge();
     const heard = vi.fn();
     bridge.onInit(heard);
-    const done = runInFrame(JOB, 20);
-    const source = frame().contentWindow;
-    expect(isSandboxWindow(source)).toBe(true);
-    say({ pluginMessage: { type: 'init', data: {} } }, source);
+    const outer = document.body.appendChild(document.createElement('iframe'));
+    const inner = outer.contentDocument!.body.appendChild(outer.contentDocument!.createElement('iframe'));
+    [outer, inner].forEach((f) => say({ pluginMessage: { type: 'init', data: {} } }, f.contentWindow));
     expect(heard).not.toHaveBeenCalled();
-    say({ pluginMessage: { type: 'init', data: {} } }, window);
+    say({ pluginMessage: { type: 'init', data: {} } }, window.parent);
     expect(heard).toHaveBeenCalledOnce();
     bridge.dispose();
-    await done;
   });
 });
 
@@ -92,6 +98,15 @@ describe('createRenderer', () => {
     stop();
     // A new scan: another list of files.
     expect(renderer.get([...FILES], { ...REQUEST, label: 'a' }).status).toBe('loading');
+  });
+  it('drops the pictures asked for longest ago when they take too much room', async () => {
+    const run = vi.fn(async (): Promise<SandboxReply> => ({ ok: true, snapshot: SNAPSHOT }));
+    const renderer = createRenderer(run, 1);
+    const ask = (n: number) => renderer.get(FILES, { ...REQUEST, label: String(n) });
+    for (let n = 0; n < 20; n += 1) ask(n);
+    await waitFor(() => expect(renderer.version()).toBe(20));
+    expect(ask(19).status).toBe('ready');
+    expect(ask(0).status).toBe('loading');
   });
   it('explains what could not be prepared', async () => {
     const renderer = createRenderer(vi.fn());
@@ -117,8 +132,11 @@ describe('showing a picture', () => {
   it('says what is real, what is drawn and why', () => {
     const states = { a: ready, b: { status: 'failed', reason: 'No.' }, c: undefined, d: { status: 'loading' } } as const;
     const columns = (['a', 'b', 'c', 'd'] as const).map((id) => ({ id, sourceLabel: id.toUpperCase(), run: { sourceId: id, request: REQUEST } }));
-    expect(pictureNotes(columns, ({ run }) => states[run!.sourceId as 'a'])).toEqual([
-      'Running the D code…', 'A: your real component, run from the code folder.', 'C: drawn from the values found in the code, which is not run.', 'B: could not be run, so it is drawn from its values. No.',
-    ]);
+    const noted = pictureNotes(columns, ({ run }) => states[run!.sourceId as 'a'], false);
+    expect(noted).toEqual({
+      standing: ['A and D: your real components, run from the code folder.', 'C: drawn from the values found in the code, which is not run.'],
+      problems: ['B: could not be run, so it is drawn from its values. No.'],
+    });
+    expect(pictureNotes(columns, ({ run }) => states[run!.sourceId as 'a'], true).standing[0]).toContain('Still running: D…');
   });
 });

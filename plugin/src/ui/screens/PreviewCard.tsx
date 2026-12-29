@@ -5,6 +5,7 @@ import type { ViewSize } from '../hooks/useViewSize';
 import { realBox, usePictures } from '../render/pictures';
 import { figmaName } from '../workflow/selectors';
 import type { MappingBuilderApi, MappingView, ModeColumn, PreviewLayout, VariablesApi, VariablesView } from '../workflow/types';
+import { codeItems, missingVariantText } from './columnStatus';
 import { PictureNotes } from './PictureNotes';
 import { ByPart, Layered, SideBySide } from './PreviewLayouts';
 
@@ -68,7 +69,7 @@ function OneMode({ api, column, size }: { api: VariablesApi; column: ModeColumn;
   return (
     <div className="flex gap-4 max-sm:flex-col">
       <SpecPane title="Figma" subtitle={api.edits.length > 0 ? 'With your edits' : `${column.modeName} mode`} box={column.figma.box} items={column.figma.items} scale={scale} />
-      <SpecPane title={`${column.sourceLabel} code`} subtitle={column.fileName} box={code} items={column.code.items} scale={scale} picture={picture} />
+      <SpecPane title={`${column.sourceLabel} code`} subtitle={column.fileName} box={code} items={codeItems(column, picture)} scale={scale} picture={picture} />
     </div>
   );
 }
@@ -99,7 +100,7 @@ export function PreviewCard({ builder, mapping, api, view, column, size }: Previ
         {layout === 'parts' && <ByPart columns={view.columns} active={column} size={size} />}
         <div className="flex flex-col">
           {missing.map((c) => (
-            <Text key={c.id} as="p" variant="caption" tone="subtle">The {c.sourceLabel} code has no {c.missingVariant.join(', ')} variant, so its default is shown.</Text>
+            <Text key={c.id} as="p" variant="caption" tone="subtle">{missingVariantText(c.sourceLabel, c.missingVariant)}</Text>
           ))}
           {partial.map((c) => (
             <Text key={c.id} as="p" variant="caption" tone="subtle">Not found in the {c.sourceLabel} code: {c.notInCode.join(', ')}.</Text>

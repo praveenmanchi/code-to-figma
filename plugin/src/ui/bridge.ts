@@ -1,5 +1,4 @@
 // UI-side request/response bridge to the Figma main thread.
-import { isSandboxWindow } from './render/sandboxWindows';
 import type { InitInfo, MainMessage, RequestMap, RequestType } from '../shared/messages';
 
 type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> };
@@ -72,14 +71,21 @@ export function createBridge(env: BridgeEnv): Bridge {
   };
 }
 
+/** Figma is around the plugin. Previews run other people's code in frames inside it, which must not be able to answer for Figma. */
+function isFromFigma(source: MessageEventSource | null): boolean {
+  // Only an event made in this window has no source.
+  if (source === null) return true;
+  const around = (w: Window): Window[] => (w.parent === w ? [w] : [w, ...around(w.parent)]);
+  return around(window.parent).some((w) => w === source);
+}
+
 /** Bridge bound to the real plugin iframe environment. */
 export function createPluginBridge(): Bridge {
   return createBridge({
     post: (message) => parent.postMessage({ pluginMessage: message }, '*'),
     subscribe: (listener) => {
       const handler = (event: MessageEvent) => {
-        // Code that runs in a preview frame must not be able to answer for Figma.
-        if (isSandboxWindow(event.source)) return;
+        if (!isFromFigma(event.source)) return;
         const data = (event.data as { pluginMessage?: unknown } | null)?.pluginMessage;
         if (data !== undefined) listener(data);
       };

@@ -9,6 +9,8 @@ import type { MappingBuilderApi } from '../workflow/types';
 export interface ScanScreenProps {
   state: AppState;
   api: Pick<MappingBuilderApi, 'sources' | 'collections' | 'modeCollectionId'>;
+  /** The setup of the last run is being put back. */
+  restoring?: boolean;
   onScan: () => void;
   onContinue: () => void;
   onEdit: () => void;
@@ -29,12 +31,12 @@ const share = ({ state }: CodeSource): number => {
   return state.status === 'ready' || state.status === 'error' ? 1 : 0;
 };
 
-function ScanCard({ sources, onScan }: { sources: readonly CodeSource[]; onScan: () => void }) {
-  const running = sources.some((s) => s.state.status === 'scanning');
+function ScanCard({ sources, restoring, onScan }: { sources: readonly CodeSource[]; restoring: boolean; onScan: () => void }) {
+  const running = restoring || sources.some((s) => s.state.status === 'scanning');
   const done = sources.reduce((sum, s) => sum + share(s), 0) / Math.max(1, sources.length);
   return (
     <Surface className="flex flex-col items-center gap-3 text-center px-6 py-10">
-      <Text as="h1" variant="heading">{running ? 'Scanning your code' : 'Ready to scan'}</Text>
+      <Text as="h1" variant="heading">{restoring ? 'Opening your last setup' : running ? 'Scanning your code' : 'Ready to scan'}</Text>
       <Text as="p" tone="subtle" className="max-w-[480px]">
         Finds every component in your {plural(sources.length, 'code folder')} and lines up the ones that belong together. Scanning only reads files.
       </Text>
@@ -57,14 +59,14 @@ function Libraries({ state, api }: Pick<ScanScreenProps, 'state' | 'api'>) {
   );
 }
 
-export function ScanScreen({ state, api, onScan, onContinue, onEdit }: ScanScreenProps): JSX.Element {
+export function ScanScreen({ state, api, restoring = false, onScan, onContinue, onEdit }: ScanScreenProps): JSX.Element {
   const sources = configuredSources(state);
   const failed = sources.flatMap((s) => (s.state.status === 'error' ? [{ label: s.label, message: s.state.message }] : []));
   const usable = sources.some((s) => s.state.status === 'ready');
   const edit = <Button size="sm" onClick={onEdit} disabled={sources.some((s) => s.state.status === 'scanning')}>Edit</Button>;
   return (
     <Screen>
-      <ScanCard sources={sources} onScan={onScan} />
+      <ScanCard sources={sources} restoring={restoring} onScan={onScan} />
       {failed.map((f) => (
         <Alert key={f.label} variant="error" title={`${f.label} could not be scanned`} action={usable ? <Button size="sm" onClick={onContinue}>Continue without it</Button> : undefined}>{f.message}</Alert>
       ))}

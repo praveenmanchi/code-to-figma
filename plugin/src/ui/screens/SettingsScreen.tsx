@@ -37,7 +37,7 @@ export function SettingsScreen({ api, onCancel, onSave }: SettingsScreenProps): 
         </FooterBar>
       )}
     >
-      <PageTitle title="Settings" subtitle="Choose the code and the Figma files to compare. Code folders have to be chosen again each time the plugin opens." />
+      <PageTitle title="Settings" subtitle="Choose the code and the Figma files to compare. The plugin remembers this and keeps a copy of your code on this device. Choose a folder again when its code has changed." />
       {state.storageError && <Alert variant="warning" title="Some settings are not saved">{state.storageError}</Alert>}
       <SettingsSources state={state} api={api} scan={scan} />
       <SettingsLibraries api={api} libs={libs} />

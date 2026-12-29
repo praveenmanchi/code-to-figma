@@ -165,6 +165,7 @@ export function useVariablesApi(deps: VariablesDeps): VariablesApi {
     view, fileName, collectionName, edits: editList, branches, updating,
     ...(updateError !== undefined ? { updateError } : {}),
     ...(updated ? { updated } : {}),
+    allEdits, restore: setAllEdits,
     open: (id) => {
       setMappingId(id);
       setUpdated(undefined);

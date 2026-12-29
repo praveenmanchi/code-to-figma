@@ -7,6 +7,8 @@ import type {
   CodeSourceInfo, CollectionSummary, ConnectionMode, FigmaComponentSummary, LibraryFile, LocalLibrarySummary, PlatformIndex, SourceFile, SourceId,
 } from '../../shared/types';
 import { PLATFORMS } from '../../shared/types';
+import type { Edits } from '../workflow/variables/pending';
+import type { SavedFolder } from './savedSetup';
 import { PLATFORM_LABEL } from '../lib/platforms';
 
 /** 1 Start · 2 Scan · 3 Components · 4 Variables · 5 Updated. Settings and Help open on top of any of them. */
@@ -30,7 +32,24 @@ export type SourceState =
   | { status: 'error'; message: string };
 
 /** A code source and how far its scan is. */
-export type CodeSource = CodeSourceInfo & { readonly state: SourceState; readonly read?: SourceReader };
+export type CodeSource = CodeSourceInfo & {
+  readonly state: SourceState;
+  readonly read?: SourceReader;
+  /** The folder is the copy kept from an earlier run, not the one on disk. */
+  readonly saved?: SavedFolder;
+};
+
+/** Values not updated yet, by component and Figma component (editsKeyOf). */
+export type SavedEdits = Readonly<Record<string, Edits>>;
+
+/** What the last run left, for the parts that are not in this state. */
+export interface Restored {
+  readonly edits: SavedEdits;
+  readonly openId?: string;
+  readonly modeCollectionId?: string;
+  /** Sources whose mode was chosen, or left empty on purpose, before. */
+  readonly settledSources: readonly SourceId[];
+}
 
 export type TokenStatus =
   | { state: 'none' }
@@ -63,6 +82,14 @@ export interface AppState {
   readonly sourceModes: SourceModes;
   /** Variables with values, loaded for screens 3–6. */
   readonly catalog?: VariableCatalog;
+  /** Present when a setup of this file was put back at the start. */
+  readonly restored?: Restored;
+  /** The user set something up in this Figma file in this run. */
+  readonly touched?: boolean;
+  /** Settings are on screen: nothing is saved until they are. */
+  readonly settingsOpen?: boolean;
+  /** The saved folders or setup could not be read: nothing is written over them. */
+  readonly setupUnreadable?: boolean;
   /** Saved settings that could not be read or written (shown to the user); absent when storage works. */
   readonly storageError?: string;
   /** Counts the times Settings were cancelled: what was still loading for them then is dropped. */

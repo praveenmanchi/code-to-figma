@@ -17,11 +17,20 @@ const LATENCY_MS = 150;
 
 export type MockHandlers = { [K in RequestType]: (p: RequestMap[K]['req']) => RequestMap[K]['res'] | Promise<RequestMap[K]['res']> };
 
+/** What the mock keeps: in memory, or in the browser for `npx vite`. */
+export interface MockStore {
+  get(key: string): unknown;
+  set(key: string, value: unknown): unknown;
+  delete(key: string): unknown;
+}
+
+const SETUP_KEY = 'c2f.file.mock';
+
 interface MockState {
   catalog: VariableCatalog;
   /** Layer bindings added by applied change sets. */
   bindings: readonly MockBinding[];
-  readonly store: Map<string, unknown>;
+  readonly store: MockStore;
   readonly scene: MockScene;
 }
 
@@ -39,8 +48,10 @@ function createExtension(s: MockState, p: { parentCollectionId: string; name: st
   return ext;
 }
 
-function storageHandlers(s: MockState): Pick<MockHandlers, 'storage:get' | 'storage:set' | 'storage:delete'> {
+function storageHandlers(s: MockState): Pick<MockHandlers, 'storage:get' | 'storage:set' | 'storage:delete' | 'setup:get' | 'setup:set'> {
   return {
+    'setup:get': () => s.store.get(SETUP_KEY) ?? null,
+    'setup:set': (p) => { s.store.set(SETUP_KEY, p.value); return null; },
     'storage:get': (p) => s.store.get(p.key) ?? null,
     'storage:set': (p) => { s.store.set(p.key, p.value); return null; },
     'storage:delete': (p) => { s.store.delete(p.key); return null; },
@@ -69,8 +80,8 @@ function workflowHandlers(s: MockState): Pick<MockHandlers, 'variables:catalog' 
   };
 }
 
-export function createMockHandlers(initial?: VariableCatalog, scene: MockScene = MOCK_SCENE): MockHandlers {
-  const s: MockState = { catalog: initial ?? scene.catalog, bindings: [], store: new Map(), scene };
+export function createMockHandlers(initial?: VariableCatalog, scene: MockScene = MOCK_SCENE, store: MockStore = new Map()): MockHandlers {
+  const s: MockState = { catalog: initial ?? scene.catalog, bindings: [], store, scene };
   return {
     ...storageHandlers(s),
     ...workflowHandlers(s),
@@ -82,8 +93,8 @@ export function createMockHandlers(initial?: VariableCatalog, scene: MockScene =
   };
 }
 
-export function createMockBridge(latencyMs = LATENCY_MS, scene: MockScene = MOCK_SCENE): Bridge {
-  const handlers = createMockHandlers(undefined, scene);
+export function createMockBridge(latencyMs = LATENCY_MS, scene: MockScene = MOCK_SCENE, store?: MockStore): Bridge {
+  const handlers = createMockHandlers(undefined, scene, store);
   return {
     async request(type, payload) {
       await new Promise((r) => setTimeout(r, latencyMs));

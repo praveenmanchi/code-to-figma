@@ -10,6 +10,8 @@ const REQUEST_TYPE_RECORD: Record<RequestType, true> = {
   'storage:get': true,
   'storage:set': true,
   'storage:delete': true,
+  'setup:get': true,
+  'setup:set': true,
   'library:local-summary': true,
   'library:create-extension': true,
   'diagnostics:run': true,

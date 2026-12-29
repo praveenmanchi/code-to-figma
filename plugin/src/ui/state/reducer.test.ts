@@ -87,7 +87,7 @@ describe('settings and errors', () => {
       { type: 'go', step: 3 },
     ].reduce((s, a) => reducer(s, a as Action), initialState);
     expect(edited.sources).toHaveLength(4);
-    expect(reducer(edited, { type: 'settings-restore', settings: before })).toEqual({ ...initialState, step: 3, settingsCancelled: 1 });
+    expect(reducer(edited, { type: 'settings-restore', settings: before })).toEqual({ ...initialState, step: 3, settingsOpen: false, settingsCancelled: 1 });
     const checking = { ...before, tokenStatus: { state: 'checking' } as const };
     expect(reducer(edited, { type: 'settings-restore', settings: checking }).tokenStatus).toEqual({ state: 'none' });
   });

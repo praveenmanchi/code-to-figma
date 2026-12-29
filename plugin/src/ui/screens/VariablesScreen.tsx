@@ -5,8 +5,10 @@ import { plural } from '../lib/diffFormat';
 import { Alert, Badge, Button, Card, CodePreview, FooterBar, LineIcon, PageTitle, Screen, SegmentedControl, Spinner, Text } from '../components';
 import { fitScale } from '../components/organisms/SpecPreview';
 import { realBox, usePictures } from '../render/pictures';
+import type { RenderState } from '../render/pictures';
 import { useViewSize } from '../hooks/useViewSize';
 import type { MappingBuilderApi, MappingView, ModeColumn, VariablesApi, VariablesView } from '../workflow/types';
+import { columnStatus } from './columnStatus';
 import { MasterPicker, PreviewCard } from './PreviewCard';
 import { VariableStack, VariableTable } from './VariableLists';
 
@@ -31,7 +33,7 @@ function ModeCards({ columns, active, thumbnails, onChange }: { columns: readonl
         >
           <span className="min-w-0 flex flex-col">
             <Text weight="medium" truncate>{c.modeName}</Text>
-            <Text variant="caption" tone={c.differs > 0 ? 'warning' : 'success'}>{c.differs > 0 ? plural(c.differs, 'difference') : 'Matches code'}</Text>
+            <Text variant="caption" tone={columnStatus(c, picture(c)).tone}>{columnStatus(c, picture(c)).short}</Text>
           </span>
           {thumbnails && <CodePreview box={c.code.box} scale={fitScale([realBox(c.code.box, picture(c))], 1, THUMB)} picture={picture(c)} />}
         </button>
@@ -51,6 +53,13 @@ function LeftOut({ mapping, onSettings }: { mapping: MappingView; onSettings: ()
   );
 }
 
+/** The number of differences; "!" when all values match and the component still does not. */
+function TabBadge({ column, picture }: { column: ModeColumn; picture: RenderState | undefined }) {
+  const { tone, short } = columnStatus(column, picture);
+  if (column.differs === 0 && tone === 'warning') return <Badge tone="amber"><span aria-hidden="true">!</span><span className="sr-only">{short}</span></Badge>;
+  return <Badge tone={column.differs > 0 ? 'amber' : 'green'}>{column.differs}<span className="sr-only"> differences</span></Badge>;
+}
+
 interface LoadedProps extends VariablesScreenProps {
   mapping: MappingView;
   view: VariablesView;
@@ -61,7 +70,8 @@ function Loaded({ api, builder, mapping, view, onSettings }: LoadedProps) {
   const [activeId, setActiveId] = useState<string>();
   const { columns } = view;
   const active = columns.find((c) => c.id === activeId) ?? columns.find((c) => c.differs > 0) ?? columns[0];
-  const tabs = columns.map((c) => ({ value: c.id, label: c.modeName, badge: <Badge tone={c.differs > 0 ? 'amber' : 'green'}>{c.differs}<span className="sr-only"> differences</span></Badge> }));
+  const picture = usePictures();
+  const tabs = columns.map((c) => ({ value: c.id, label: c.modeName, badge: <TabBadge column={c} picture={picture(c)} /> }));
   const pick = (id: string): void => setActiveId(id);
   // Keeps the shown mode while its differences are being fixed.
   if (activeId === undefined) setActiveId(active.id);

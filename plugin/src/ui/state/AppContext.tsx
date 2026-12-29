@@ -61,6 +61,8 @@ function writeOne(book: MutableRefObject<StorageBook>, bridge: Bridge, dispatch:
 interface Persistence {
   markUnreadable(keys: readonly string[]): void;
   markUserSet(keys: readonly string[]): void;
+  /** Cancel in Settings: what was set there was not meant to be saved. */
+  undoUserSet(): void;
 }
 
 /** Persists the fields that should survive a plugin restart: only changed, readable (or user-set) keys, after hydration. */
@@ -71,9 +73,10 @@ function usePersistence(state: AppState, bridge: Bridge, dispatch: Dispatch<Acti
   useEffect(() => {
     if (!state.hydrated) return;
     if (!book.current.baseline) book.current = { ...book.current, baseline: snapshotOf(state) };
+    if (state.settingsOpen) return; // Cancel must leave no trace
     const b = book.current;
     changedFields(state, b.baseline ?? {}, b).forEach((w) => writeOne(book, bridge, dispatch, w));
-  }, [state.hydrated, state.token, state.connection, state.libraries, state.variablesFileKey, forcedRevision, bridge, dispatch]);
+  }, [state.hydrated, state.settingsOpen, state.token, state.connection, state.libraries, state.variablesFileKey, forcedRevision, bridge, dispatch]);
 
   const markUnreadable = useCallback((keys: readonly string[]) => {
     book.current = { ...book.current, unreadable: new Set(keys) };
@@ -85,16 +88,21 @@ function usePersistence(state: AppState, bridge: Bridge, dispatch: Dispatch<Acti
     book.current = { ...b, unreadable: new Set([...b.unreadable].filter((k) => !explicit.includes(k))), forced: new Set([...b.forced, ...explicit]) };
     setForcedRevision((n) => n + 1);
   }, []);
-  return { markUnreadable, markUserSet };
+  const undoUserSet = useCallback(() => {
+    const b = book.current;
+    book.current = { ...b, unreadable: new Set([...b.unreadable, ...b.forced]), forced: new Set() };
+  }, []);
+  return { markUnreadable, markUserSet, undoUserSet };
 }
 
 export function AppProvider({ bridge, children, initial }: { bridge: Bridge; children: ReactNode; initial?: AppState }) {
   const [state, rawDispatch] = useReducer(reducer, initial ?? initialState);
-  const { markUnreadable, markUserSet } = usePersistence(state, bridge, rawDispatch);
+  const { markUnreadable, markUserSet, undoUserSet } = usePersistence(state, bridge, rawDispatch);
   const dispatch = useCallback<Dispatch<Action>>((action) => {
     markUserSet(keysSetBy(action));
+    if (action.type === 'settings-restore') undoUserSet();
     rawDispatch(action);
-  }, [markUserSet]);
+  }, [markUserSet, undoUserSet]);
 
   useEffect(() => bridge.onInit((info) => rawDispatch({ type: 'init', info })), [bridge]);
 

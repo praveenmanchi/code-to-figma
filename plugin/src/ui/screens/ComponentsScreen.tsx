@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
+import { formatDay } from '../lib/dates';
 import { plural } from '../lib/diffFormat';
-import { Button, Card, FooterBar, Input, LineIcon, OptionPicker, PageTitle, Screen, Select, Text } from '../components';
+import { Alert, Button, Card, FooterBar, Input, LineIcon, OptionPicker, PageTitle, Screen, Select, Text } from '../components';
 import { useViewSize } from '../hooks/useViewSize';
 import { fileBaseName } from '../workflow/selectors';
 import type { MappingBuilderApi, MappingView, SourceView } from '../workflow/types';
@@ -13,6 +14,11 @@ export interface ComponentsScreenProps {
   scanning: boolean;
   onOpen: (mappingId: string) => void;
   onScan: () => void;
+  /** The code is a copy kept from an earlier run: the date of the oldest one. */
+  savedAt?: string;
+  onSettings?: () => void;
+  /** Why something could not be saved for the next run. */
+  storageError?: string;
 }
 
 const linkFor = (view: MappingView, source: SourceView) => view.links.find((l) => l.link.sourceId === source.id);
@@ -54,7 +60,7 @@ interface ListProps {
 
 function Table({ api, views, sources, onOpen }: ListProps) {
   return (
-    <Card className="overflow-x-auto">
+    <Card className="shrink-0 overflow-x-auto">
       <table className="w-full table-fixed" style={{ minWidth: 160 + sources.length * 125 }}>
         <thead className="bg-header text-left">
           <tr>
@@ -122,7 +128,7 @@ function Accordion({ api, views, sources, onOpen }: ListProps) {
   );
 }
 
-export function ComponentsScreen({ api, scanning, onOpen, onScan }: ComponentsScreenProps): JSX.Element {
+export function ComponentsScreen({ api, scanning, onOpen, onScan, savedAt, onSettings, storageError }: ComponentsScreenProps): JSX.Element {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const small = useViewSize() === 'S';
@@ -140,6 +146,12 @@ export function ComponentsScreen({ api, scanning, onOpen, onScan }: ComponentsSc
         subtitle={small ? 'Check the file for each folder, then open a component.' : 'Check the file picked for each folder and change it if it is wrong. Then open a component to compare it with Figma.'}
         action={<Button icon={<LineIcon name="refresh" />} loading={scanning} onClick={onScan}>Scan again</Button>}
       />
+      {storageError && <Alert variant="warning" title="Some settings are not saved">{storageError}</Alert>}
+      {savedAt && (
+        <Alert variant="info" title={`Using your code from ${formatDay(savedAt)}`} action={<Button size="sm" disabled={scanning} onClick={onSettings}>Open settings</Button>}>
+          Figma does not let a plugin open a folder by itself. If your code has changed since, choose the folder again in Settings.
+        </Alert>
+      )}
       <div className="flex gap-2">
         <Input type="search" aria-label="Search components" placeholder="Search components" value={query} onChange={(e) => setQuery(e.target.value)} className="w-72 max-sm:w-full" />
         {!small && (

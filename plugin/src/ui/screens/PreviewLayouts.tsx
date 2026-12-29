@@ -5,11 +5,11 @@ import { Checkbox, CodePreview, SpecPreview, Text } from '../components';
 import type { SpecPart } from '../components';
 import { fitScale } from '../components/organisms/SpecPreview';
 import type { ViewSize } from '../hooks/useViewSize';
-import { matchStatus } from '../lib/matchStatus';
 import type { MatchStatus } from '../lib/matchStatus';
 import type { SpecBox } from '../lib/specRender';
 import { realBox, usePictures } from '../render/pictures';
 import type { PictureOf, RenderState } from '../render/pictures';
+import { columnStatus, hiddenHeight } from './columnStatus';
 import type { SpecField } from '../../shared/spec';
 import type { ModeColumn, PreviewSide, VariableRow } from '../workflow/types';
 
@@ -46,10 +46,11 @@ function Drawing({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function status(column: ModeColumn, code: SpecBox, rows: readonly VariableRow[], index: number): MatchStatus {
+function status(column: ModeColumn, picture: RenderState | undefined, rows: readonly VariableRow[], index: number): Pick<MatchStatus, 'tone' | 'text'> {
   const labels = rows.filter((r) => r.cells[index].status === 'differs').map((r) => r.label);
-  if (labels.length > 0) return { tone: 'warning', text: `Differs: ${labels.join(', ')}` };
-  return matchStatus({ figma: column.figma.box, code, notInCode: column.notInCode }, 'now');
+  const height = hiddenHeight(column, picture);
+  if (labels.length > 0) return { tone: 'warning', text: `Differs: ${[...labels, ...(height ? [`Height (${height} when run)`] : [])].join(', ')}` };
+  return columnStatus(column, picture);
 }
 
 /** Every mode at once, all at the same scale. */
@@ -70,7 +71,7 @@ export function SideBySide({ columns, rows, size }: Omit<LayoutProps, 'active'> 
             <Drawing label="Figma"><SpecPreview box={c.figma.box} scale={scale} /></Drawing>
             <Drawing label={picture(c)?.status === 'ready' ? 'Real component' : 'Code'}><CodePreview box={code[i]} scale={scale} picture={picture(c)} /></Drawing>
           </div>
-          <Text variant="caption" tone={status(c, code[i], rows, i).tone} className="px-3 pb-3">{status(c, code[i], rows, i).text}</Text>
+          <Text variant="caption" tone={status(c, picture(c), rows, i).tone} className="px-3 pb-3">{status(c, picture(c), rows, i).text}</Text>
         </section>
       ))}
     </div>

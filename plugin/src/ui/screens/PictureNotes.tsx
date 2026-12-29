@@ -1,4 +1,5 @@
 // Says which code is really run in the preview, which is drawn, and why.
+import { useEffect, useState } from 'react';
 import { Text } from '../components';
 import type { PictureOf } from '../render/pictures';
 import type { CodeRun } from '../workflow/types';
@@ -11,27 +12,61 @@ export interface NotedCode {
 
 const list = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
-/** One sentence per component that could not be run or is not complete, and one for the rest. */
-export function pictureNotes(columns: readonly NotedCode[], picture: PictureOf): string[] {
-  const states = columns.map((c) => ({ name: c.sourceLabel, state: picture(c) }));
-  const named = (status: string): string[] => states.filter((s) => s.state?.status === status).map((s) => s.name);
-  const [ready, loading] = [named('ready'), named('loading')];
-  const drawn = states.filter((s) => s.state === undefined).map((s) => s.name);
-  return [
-    ...(loading.length > 0 ? [`Running the ${list(loading)} code…`] : []),
-    ...(ready.length > 0 ? [`${list(ready)}: your real ${ready.length > 1 ? 'components' : 'component'}, run from the code folder.`] : []),
-    ...(drawn.length > 0 ? [`${list(drawn)}: drawn from the values found in the code, which is not run.`] : []),
-    ...states.flatMap(({ name, state }) => {
-      if (state?.status === 'failed') return [`${name}: could not be run, so it is drawn from its values. ${state.reason}`];
-      return state?.status === 'ready' ? state.snapshot.notes.map((n) => `${name}: ${n}`) : [];
-    }),
-  ];
+export interface Notes {
+  /** Always there; the number of lines stays the same while pictures are made. */
+  readonly standing: readonly string[];
+  /** Worth announcing: what could not be run, and what a picture leaves out. */
+  readonly problems: readonly string[];
 }
 
+const messagesOf = (state: ReturnType<PictureOf>): readonly string[] => {
+  if (state?.status === 'failed') return [`could not be run, so it is drawn from its values. ${state.reason}`];
+  return state?.status === 'ready' ? state.snapshot.notes : [];
+};
+
+/** The same message for several folders is one line. */
+function grouped(messages: readonly { readonly name: string; readonly text: string }[]): string[] {
+  return [...new Set(messages.map((m) => m.text))].map((text) => `${list(messages.filter((m) => m.text === text).map((m) => m.name))}: ${text}`);
+}
+
+/** `slow`: pictures are taking long enough to say so. */
+export function pictureNotes(columns: readonly NotedCode[], picture: PictureOf, slow: boolean): Notes {
+  const states = columns.map((c) => ({ name: c.sourceLabel, state: picture(c) }));
+  const run = states.filter((s) => s.state?.status === 'ready' || s.state?.status === 'loading').map((s) => s.name);
+  const loading = states.filter((s) => s.state?.status === 'loading').map((s) => s.name);
+  const drawn = states.filter((s) => s.state === undefined).map((s) => s.name);
+  const real = `${list(run)}: your real ${run.length > 1 ? 'components' : 'component'}, run from the code folder.`;
+  return {
+    standing: [
+      ...(run.length > 0 ? [slow && loading.length > 0 ? `${real} Still running: ${list(loading)}…` : real] : []),
+      ...(drawn.length > 0 ? [`${list(drawn)}: drawn from the values found in the code, which is not run.`] : []),
+    ],
+    problems: grouped(states.flatMap(({ name, state }) => messagesOf(state).map((text) => ({ name, text })))),
+  };
+}
+
+const SLOW_MS = 300;
+
+/** True once something has been loading for a while. */
+function useSlow(loading: boolean): boolean {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!loading) return undefined;
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => { clearTimeout(timer); setSlow(false); };
+  }, [loading]);
+  return loading && slow;
+}
+
+const Line = ({ children }: { children: string }): JSX.Element => <Text as="p" variant="caption" tone="subtle" className="[overflow-wrap:anywhere]">{children}</Text>;
+
 export function PictureNotes({ columns, picture }: { columns: readonly NotedCode[]; picture: PictureOf }): JSX.Element {
+  const slow = useSlow(columns.some((c) => picture(c)?.status === 'loading'));
+  const { standing, problems } = pictureNotes(columns, picture, slow);
   return (
-    <div aria-live="polite" className="flex flex-col">
-      {pictureNotes(columns, picture).map((n) => <Text key={n} as="p" variant="caption" tone="subtle" className="[overflow-wrap:anywhere]">{n}</Text>)}
+    <div className="flex flex-col">
+      {standing.map((n) => <Line key={n}>{n}</Line>)}
+      <div aria-live="polite" className="flex flex-col">{problems.map((n) => <Line key={n}>{n}</Line>)}</div>
     </div>
   );
 }

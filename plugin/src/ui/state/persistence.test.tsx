@@ -6,6 +6,7 @@ import { createFakeBridge } from '../testing/fakeBridge';
 import type { FakeHandlers } from '../testing/fakeBridge';
 import { AppProvider, useApp } from './AppContext';
 import { VARIABLES_FILE_KEY } from './persistence';
+import { settingsOf } from './reducer';
 
 function setup(handlers: FakeHandlers, stored: Record<string, unknown>) {
   const bridge = createFakeBridge(handlers);
@@ -80,5 +81,29 @@ describe('keysSetBy (regression)', () => {
     expect(keysSetBy({ type: 'library-upsert' } as Parameters<typeof keysSetBy>[0])).toEqual([]);
     expect(keysSetBy({ type: 'library-remove' } as Parameters<typeof keysSetBy>[0])).toEqual([]);
     expect(keysSetBy({ type: 'token' } as Parameters<typeof keysSetBy>[0]).length).toBe(1);
+  });
+});
+
+describe('saved folders and setup', () => {
+  it('writes nothing over a setup that could not be read', async () => {
+    const { result } = setup({ 'setup:get': () => Promise.reject(new Error('Timed out')) }, stored);
+    await waitFor(() => expect(result.current.state.storageError).toMatch(/Your code folders and setup could not be read: Timed out/));
+    expect(result.current.state.setupUnreadable).toBe(true);
+    expect(result.current.state.token).toBe('figd_saved');
+  });
+  it('saves nothing while Settings are open, and Cancel leaves an unreadable token alone', async () => {
+    const get: FakeHandlers['storage:get'] = (p) => (p.key === STORAGE_KEYS.token ? Promise.reject(new Error('Timed out')) : (stored[p.key] ?? null));
+    const { bridge, result } = setup({ 'storage:get': get }, stored);
+    await waitFor(() => expect(result.current.state.hydrated).toBe(true));
+    const before = settingsOf(result.current.state);
+    act(() => result.current.dispatch({ type: 'settings-open' }));
+    act(() => { result.current.dispatch({ type: 'token', token: 'figd_new' }); result.current.dispatch({ type: 'connection', mode: 'rest' }); });
+    act(() => result.current.dispatch({ type: 'settings-restore', settings: before }));
+    expect(writes(bridge)).toEqual([]);
+    act(() => result.current.dispatch({ type: 'settings-open' }));
+    act(() => result.current.dispatch({ type: 'connection', mode: 'rest' }));
+    expect(writes(bridge)).toEqual([]);
+    act(() => result.current.dispatch({ type: 'settings-save' }));
+    await waitFor(() => expect(writes(bridge)).toEqual([STORAGE_KEYS.connection]));
   });
 });

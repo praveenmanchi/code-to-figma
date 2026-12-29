@@ -100,7 +100,7 @@ function configModules(config: string, byPath: ReadonlyMap<string, SourceFile>, 
 export function bundleComponent(files: readonly SourceFile[], entry: string): Bundle {
   const byPath = new Map(files.map((f) => [f.path, f]));
   const { modules, css } = collect([entry], byPath);
-  const global = globalStyles(files, entry);
+  const global = globalStyles(files, entry, css.map((c) => c.content));
   const scoped = new Map(css.map((c) => [c.path, c]));
   const config = global.config ? configModules(global.config, byPath, new Set(modules.map((m) => m.path))) : [];
   return {

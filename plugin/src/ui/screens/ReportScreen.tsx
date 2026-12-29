@@ -1,12 +1,15 @@
 // The report as it will look on the Figma page.
 import { Badge, Button, Card, CardHeader, LineIcon, Screen, SpecPane, Text, ValueText } from '../components';
 import { fitScale } from '../components/organisms/SpecPreview';
-import { plural } from '../lib/diffFormat';
 import { realBox, usePictures } from '../render/pictures';
 import type { ModeColumn, UpdateSummary } from '../workflow/types';
+import { codeItems, columnStatus, missingVariantText } from './columnStatus';
+import { PictureNotes } from './PictureNotes';
 import { ChangeList } from './ChangeList';
 import { NoLayerNote } from './ChangePreview';
 import { Stats } from './UpdatedScreen';
+
+const BADGE_TONE = { success: 'green', warning: 'amber', subtle: 'neutral' } as const;
 
 const PANE = { width: 190, height: 130 };
 /** Two modes next to each other in a dialog. */
@@ -15,14 +18,21 @@ const NARROW_PANE = { width: 150, height: 130 };
 function ModeCard({ column, space }: { column: ModeColumn; space: typeof PANE }) {
   const picture = usePictures()(column);
   const code = realBox(column.code.box, picture);
+  const status = columnStatus(column, picture);
   const scale = fitScale([column.figma.box, code], 2, space);
   return (
     <Card label={column.modeName}>
-      <CardHeader title={column.modeName} badge={<Badge tone={column.differs > 0 ? 'amber' : 'green'}>{column.differs > 0 ? plural(column.differs, 'difference') : 'Matches code'}</Badge>} />
+      <CardHeader title={column.modeName} badge={<Badge tone={BADGE_TONE[status.tone]}>{status.short}</Badge>} />
       <div className="flex gap-3 p-3 max-sm:flex-col">
         <SpecPane title="Figma" subtitle="Updated" box={column.figma.box} items={column.figma.items} scale={scale} />
-        <SpecPane title="Code" subtitle={column.fileName} box={code} items={column.code.items} scale={scale} picture={picture} />
+        <SpecPane title={picture?.status === 'ready' ? 'Real component' : 'Code'} subtitle={column.fileName} box={code} items={codeItems(column, picture)} scale={scale} picture={picture} />
       </div>
+      {(column.missingVariant.length > 0 || column.notInCode.length > 0) && (
+        <div className="flex flex-col px-4 pb-3">
+          {column.missingVariant.length > 0 && <Text as="p" variant="caption" tone="subtle">{missingVariantText(column.sourceLabel, column.missingVariant)}</Text>}
+          {column.notInCode.length > 0 && <Text as="p" variant="caption" tone="subtle">Not found in the code: {column.notInCode.join(', ')}</Text>}
+        </div>
+      )}
     </Card>
   );
 }
@@ -51,6 +61,7 @@ const names = (list: readonly string[]): string => (list.length < 2 ? list.join(
 
 /** Everything on the report. `note` says whether it is in Figma yet. */
 export function ReportBody({ summary, note, narrow = false }: { summary: UpdateSummary; note?: string; narrow?: boolean }): JSX.Element {
+  const picture = usePictures();
   const { view, componentName, figmaName, branch, updatedAt, edits } = summary;
   return (
     <>
@@ -61,6 +72,7 @@ export function ReportBody({ summary, note, narrow = false }: { summary: UpdateS
       {note && <Text as="p" variant="caption" tone="subtle">{note}</Text>}
       <Stats summary={summary} />
       <div className="grid gap-4 lg:grid-cols-2">{view.columns.map((c) => <ModeCard key={c.id} column={c} space={narrow ? NARROW_PANE : PANE} />)}</div>
+      <PictureNotes columns={view.columns} picture={picture} />
       <Card label="Updated variables" className="shrink-0"><CardHeader title="Updated variables" badge={<Badge>{edits.length}</Badge>} /><ChangeList label="Updated variables" edits={edits} /></Card>
       <NoLayerNote edits={edits} />
       <StillDifferent summary={summary} />

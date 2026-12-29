@@ -8,20 +8,22 @@ import type { MatchStatus } from '../lib/matchStatus';
 import type { SpecBox } from '../lib/specRender';
 import { realBox, usePictures } from '../render/pictures';
 import type { RenderState } from '../render/pictures';
+import { missingVariantText, RUNNING } from './columnStatus';
 import { PictureNotes } from './PictureNotes';
 import type { ChangedColumn, ChangePreview, VariableEdit } from '../workflow/types';
 import { hasNoLayer } from '../workflow/variables/layerValue';
 
 const SPACE: Record<ViewSize, { readonly width: number; readonly height: number }> = { L: { width: 150, height: 64 }, M: { width: 150, height: 64 }, S: { width: 76, height: 48 } };
 
-function status({ differs, noLayer, after, code, notInCode }: ChangedColumn): MatchStatus {
+function status({ differs, noLayer, after, code, notInCode }: ChangedColumn, picture: RenderState | undefined): Pick<MatchStatus, 'tone' | 'text'> {
   if (differs > 0) return { tone: 'warning', text: `${plural(differs, 'difference')} left` };
-  return noLayer.length > 0 ? { tone: 'warning', text: 'Not all of it has a Figma layer' } : matchStatus({ figma: after, code, notInCode }, 'after');
+  if (noLayer.length > 0) return { tone: 'warning', text: 'Not all of it has a Figma layer' };
+  return picture?.status === 'loading' ? RUNNING : matchStatus({ figma: after, code, notInCode, measured: picture?.status === 'ready' }, 'after');
 }
 
 function ModeRow({ column, scale, picture }: { column: ChangedColumn; scale: number; picture?: RenderState }) {
   const sides: readonly (readonly [string, SpecBox, RenderState?])[] = [['Before', column.before], ['After', column.after], [picture?.status === 'ready' ? 'Real component' : 'Code', column.code, picture]];
-  const { tone, text } = status(column);
+  const { tone, text } = status(column, picture);
   return (
     <li aria-label={column.modeName} className="flex flex-col gap-2 p-3 border-b border-default last:border-b-0">
       <span className="flex justify-between gap-2">
@@ -36,6 +38,7 @@ function ModeRow({ column, scale, picture }: { column: ChangedColumn; scale: num
           </span>
         ))}
       </span>
+      {column.missingVariant.length > 0 && <Text variant="caption" tone="subtle">{missingVariantText(column.modeName, column.missingVariant)}</Text>}
       {column.notInCode.length > 0 && <Text variant="caption" tone="subtle">Not found in the code: {column.notInCode.join(', ')}</Text>}
     </li>
   );

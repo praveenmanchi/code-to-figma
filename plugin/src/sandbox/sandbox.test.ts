@@ -2,7 +2,9 @@ import { forwardRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Bundle, RenderRequest } from '../core/webrender/types';
 import { attemptsFor, exportedComponent } from './component';
-import { classesIn, compileCss, modernise } from './css';
+import { classesIn, compileCss } from './css';
+import { partRules } from './partRules';
+import { modernise, tailwindPackage, withOpacity } from './tailwind3';
 import { takeSnapshot } from './snapshot';
 import { forceableStates, forceState } from './states';
 
@@ -23,6 +25,54 @@ describe('states', () => {
     expect(root.querySelector('button')!.className).toBe('c2f-hover c2f-active');
     forceState(root, 'default');
     expect(root.className).toBe('c2f-hover c2f-active');
+  });
+});
+
+describe('focus inside a field', () => {
+  it('reaches everything around the control, but only as :focus-within', () => {
+    const root = element('<div><span></span><div><input></div></div>');
+    forceState(root, 'focused');
+    expect([root, root.children[1], root.querySelector('input')!, root.children[0]].map((e) => e.className)).toEqual(['c2f-within', 'c2f-within', 'c2f-focus c2f-within', '']);
+    expect(forceableStates('.a:focus-within{}')).toBe('.a.c2f-within{}');
+  });
+});
+
+describe('Tailwind 3', () => {
+  it('has its own colours and the files a config asks for', () => {
+    expect((tailwindPackage('tailwindcss/colors', true) as { blue: Record<number, string> }).blue[600]).toBe('#2563eb');
+    expect((tailwindPackage('tailwindcss/defaultTheme.js', true) as { fontFamily: { sans: string[] } }).fontFamily.sans.length).toBeGreaterThan(0);
+    expect(tailwindPackage('tailwindcss/plugin', false)).toBeTypeOf('function');
+    expect(tailwindPackage('daisyui', true)).toBeUndefined();
+  });
+  it('writes separate opacities into the colour', () => {
+    expect(withOpacity(['p-2', 'bg-black', 'bg-opacity-50', 'text-sm', 'text-white', 'hover:bg-opacity-75'])).toEqual(['p-2', 'bg-black/50', 'text-sm', 'text-white', 'hover:bg-black/75']);
+    expect(withOpacity(['bg-black', 'hover:bg-red-500', 'bg-opacity-[.35]'])).toEqual(['bg-black/[.35]', 'hover:bg-red-500']);
+    expect(withOpacity(['bg-black'])).toEqual(['bg-black']);
+  });
+  it('copes with @apply of opacities, own classes and unknown ones', async () => {
+    const css = '@tailwind base;@tailwind utilities;@layer components{.btn{@apply px-4 bg-black bg-opacity-50} .lg{@apply btn text-lg nonsense}}';
+    const out = await compileCss({ entry: 'X.tsx', modules: [], styles: ['a.css'], cssFiles: [{ path: 'a.css', content: css }], tailwind: true }, ['p-2'], () => undefined);
+    expect(out.css.match(/padding-inline/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(out.notes).toEqual(['Tailwind does not know nonsense, used with @apply, so it is left out.']);
+  });
+  it('is recognised by its imports too', () => {
+    const css = modernise('@import "tailwindcss/base";\n@import "tailwindcss/utilities";\n.a{}', 'tailwind.config.js');
+    expect(css).toContain('@config "/tailwind.config.js"');
+    expect(css).toContain('--color-blue-600: #2563eb');
+    expect(css).not.toContain('tailwindcss/base');
+  });
+});
+
+describe('partRules', () => {
+  it('finds the rules for the thumb of a slider, with the custom properties they use', () => {
+    const sheet = document.head.appendChild(document.createElement('style'));
+    sheet.textContent = '.r{--c: red} .r::-webkit-slider-thumb{width:20px;background:var(--c)} .other::-webkit-slider-thumb{width:1px}';
+    const [rule, ...more] = partRules(element('<input type="range" class="r">'));
+    expect(more).toEqual([]);
+    expect(rule).toMatchObject({ pseudo: '::-webkit-slider-thumb', variables: '--c:red' });
+    expect(rule.style).toContain('width: 20px');
+    expect(partRules(element('<b class="r"></b>'))).toEqual([]);
+    sheet.remove();
   });
 });
 
@@ -99,6 +149,24 @@ describe('takeSnapshot', () => {
     size(root, 80, 40);
     root.value = 'Typed';
     expect(svg(takeSnapshot(root, root.parentElement!).images.all)).toContain('value="Typed"');
+  });
+  it('keeps sizes and colours that only look like the default', () => {
+    const root = element('<div style="width:50px;height:0px;color:rgb(255, 0, 0);border:2px solid rgb(0, 0, 0)"></div>');
+    size(root, 50, 4);
+    const all = svg(takeSnapshot(root, root.parentElement!).images.all);
+    expect(all).toMatch(/[";]height:0px/);
+    expect(all).toContain('border-top-color:rgb(0, 0, 0)');
+  });
+  it('outlines the component, not its placeholder', () => {
+    const root = element('<input placeholder="Email">');
+    size(root, 80, 30);
+    expect(svg(takeSnapshot(root, root.parentElement!).images.outline).match(/outline:1px solid #000/g)).toHaveLength(1);
+  });
+  it('shows the chosen option', () => {
+    const root = element('<select><option value="a">A</option><option value="b">B</option></select>') as HTMLSelectElement;
+    size(root, 50, 20);
+    root.value = 'b';
+    expect(svg(takeSnapshot(root, root.parentElement!).images.all)).toMatch(/<option value="b"[^>]* selected=""/);
   });
   it('refuses what cannot be seen and what is too large', () => {
     const root = element('<b></b>');

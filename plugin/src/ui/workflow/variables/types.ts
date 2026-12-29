@@ -1,4 +1,5 @@
 // UI contract of the Variables screen: one Figma component, its bound variables, and one column per code folder.
+import type { SavedEdits } from '../../state/model';
 import type { BranchList } from '../../../shared/messages';
 import type { CompareTarget, SpecField, SpecState, SpecValue, VariableType, VariableValue, VariantSelection } from '../../../shared/spec';
 import type { RenderRequest } from '../../../core/webrender/types';
@@ -184,6 +185,7 @@ export interface ChangedColumn {
   /** Edited properties of the state that is drawn without a Figma layer: their variable is made, the drawing stays the same. */
   readonly noLayer: readonly string[];
   readonly notInCode: readonly string[];
+  readonly missingVariant: readonly string[];
   readonly run?: CodeRun;
 }
 
@@ -227,6 +229,9 @@ export interface VariablesApi {
   readonly collectionName: string;
   /** Every edit of the open component, also of variants not shown now. */
   readonly edits: readonly VariableEdit[];
+  /** Edits of all components, to be saved; `restore` puts them back. */
+  readonly allEdits: SavedEdits;
+  restore(edits: SavedEdits): void;
   open(mappingId: string): void;
   retry(): void;
   setVariant(id: string): void;
