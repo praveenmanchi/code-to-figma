@@ -2,9 +2,9 @@ import { cva } from 'class-variance-authority';
 import { useId } from 'react';
 import { cn } from '../../lib/cn';
 
-/** Mirrors the Figma UI kit Checkbox: checked=true|false, plus a mixed (indeterminate) state for select-all. */
-const box = cva('w-4 h-4 rounded-checkbox border-2 inline-flex items-center justify-center shrink-0 disabled:opacity-40', {
-  variants: { filled: { true: 'bg-strong border-transparent', false: 'bg-surface border-strong' } },
+/** checked=true|false, plus a mixed (indeterminate) state for select-all. */
+const box = cva('w-4 h-4 rounded-checkbox border inline-flex items-center justify-center shrink-0 disabled:opacity-55 disabled:cursor-not-allowed', {
+  variants: { filled: { true: 'bg-strong border-transparent', false: 'bg-surface border-strong hover:border-hover' } },
 });
 
 export type CheckboxValue = boolean | 'mixed';

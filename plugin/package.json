@@ -36,6 +36,12 @@
   },
   "devDependencies": {
     "@figma/plugin-typings": "^1.143.0",
+    "@fontsource-variable/atkinson-hyperlegible-mono": "^6.0.0",
+    "@fontsource-variable/familjen-grotesk": "^6.0.1",
+    "@fontsource-variable/geologica": "^6.0.1",
+    "@fontsource-variable/host-grotesk": "^6.0.0",
+    "@fontsource-variable/jetbrains-mono": "^6.0.1",
+    "@fontsource/ibm-plex-sans": "^6.0.1",
     "@storybook/addon-a11y": "^8.6.20",
     "@storybook/addon-essentials": "^8.6.14",
     "@storybook/react": "^8.6.20",

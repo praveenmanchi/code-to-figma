@@ -5,11 +5,14 @@ import { extensionModeFor, findVariable } from '../../../core/variables/resolve'
 import type { CompareTarget, VariableCatalog, VariableInfo, VariableValue } from '../../../shared/spec';
 import type { AppState } from '../../state/reducer';
 import { targetModeKey } from '../target';
-import type { VariableEdit } from './types';
+import type { VariableCell, VariableEdit } from './types';
 
 export type Edits = Readonly<Record<string, VariableEdit>>;
 
 export const editKey = (slotKey: string, modeKey: string): string => `${slotKey}@${modeKey}`;
+
+/** One cell of the table: several folders can read the same variable in the same mode. */
+export const cellId = ({ key, columnId }: Pick<VariableCell, 'key' | 'columnId'>): string => `${key} ${columnId}`;
 
 /**
  * Edits belong to one component compared with one Figma component of one file. Choosing another one hides them,

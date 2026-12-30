@@ -1,7 +1,9 @@
 // After the scan: how many components the folders share, and what is missing where.
+import { useId, useState } from 'react';
+import { useViewSize } from '../hooks/useViewSize';
 import { cn } from '../lib/cn';
 import { plural } from '../lib/diffFormat';
-import { Badge, Card, CardHeader, Text } from '../components';
+import { Badge, Card, CardHeader, Disclosure, Text } from '../components';
 import type { MappingView } from '../workflow/types';
 import { tierLabel } from '../workflow/matrix';
 import type { ComponentMatrix, MatrixRow } from '../workflow/matrix';
@@ -30,6 +32,14 @@ export function filterOptions({ folders, tiers }: ComponentMatrix): readonly { r
   ];
 }
 
+/** Why the list is empty: "No component is in only 1 folder." */
+export function noMatchText(query: string, filter: MatrixFilter, matrix: ComponentMatrix): string {
+  const label = filterOptions(matrix).find((o) => o.value === filter)?.label ?? '';
+  if (query !== '') return `No component matches “${query}”${filter === 'all' ? '' : ` with the filter “${label}”`}.`;
+  if (filter === 'in-1') return 'No component is in only 1 folder.';
+  return `No component is ${label.charAt(0).toLowerCase()}${label.slice(1)}.`;
+}
+
 const SHOWN = 12;
 
 /** "Chip, Badge and 3 more" */
@@ -47,43 +57,73 @@ function Stat({ value, label, warn, active, onClick }: { value: number; label: s
   return (
     <button
       type="button" aria-pressed={active} onClick={onClick}
-      className={cn('flex-1 min-w-28 flex flex-col gap-0.5 p-3 rounded-control border text-left hover:border-hover', active ? 'border-focus' : 'border-default')}
+      className={cn('relative flex-1 min-w-32 flex flex-col gap-0.5 px-4 py-3 text-left focus-visible:-outline-offset-2', active ? "bg-header before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-brand before:content-['']" : 'bg-surface hover:bg-header')}
     >
-      <span className={cn('text-section font-semibold', warn && value > 0 ? 'text-warning' : 'text-default')}>{value}</span>
+      <span className={cn('text-heading font-semibold tracking-tight tabular-nums', warn && value > 0 ? 'text-warning' : 'text-default')}>{value}</span>
       <Text variant="caption" tone="subtle">{label}</Text>
     </button>
   );
 }
 
+const TITLE = 'What your folders have in common';
+/** A long name breaks: its end can be all that tells it from the next one. */
+const NAMES = 'flex-1 min-w-0 [overflow-wrap:anywhere]';
+
 function MissingRow({ label, names, none }: { label: string; names: readonly string[]; none: string }) {
   return (
     <div className="flex gap-3 px-4 py-2.5 border-t border-default">
       <dt className="w-32 max-sm:w-24 shrink-0"><Text weight="medium">{label}</Text></dt>
-      <dd className="flex-1 min-w-0">{names.length === 0 ? <Text tone="subtle">{none}</Text> : <Text tone="warning" title={names.join(', ')}>{`${names.length} missing: ${nameList(names)}`}</Text>}</dd>
+      <dd className={NAMES}>{names.length === 0 ? <Text tone="subtle">{none}</Text> : <Text tone="warning" title={names.join(', ')}>{`${names.length} missing: ${nameList(names)}`}</Text>}</dd>
     </div>
   );
 }
 
-export function MatrixCard({ matrix, filter, onFilter }: MatrixCardProps): JSX.Element {
-  const { folders, tiers, missing, notInFigma, onlyInFigma } = matrix;
+/** "2 in all folders, 4 missing somewhere, 1 missing in Figma" */
+function summaryOf({ folders, rows, notInFigma }: ComponentMatrix): string {
+  const everywhere = rows.filter((r) => r.found === folders.length).length;
+  const figma = notInFigma.length > 0 ? `, ${notInFigma.length} missing in Figma` : '';
+  return `${everywhere} in all folders, ${rows.length - everywhere} missing somewhere${figma}`;
+}
+
+function Stats({ matrix, filter, onFilter }: MatrixCardProps) {
+  const { folders, tiers, notInFigma } = matrix;
   const toggle = (value: MatrixFilter) => () => onFilter(filter === value ? 'all' : value);
   return (
-    <Card label="Component matrix" className="shrink-0">
-      <CardHeader title="What your folders have in common" />
-      <div role="group" aria-label="Show components" className="flex flex-wrap gap-2 p-4">
-        {tiers.map((t) => <Stat key={t.count} value={t.names.length} label={tierLabel(t.count, folders.length)} warn={false} active={filter === `in-${t.count}`} onClick={toggle(`in-${t.count}`)} />)}
-        <Stat value={notInFigma.length} label="Missing in Figma" warn active={filter === 'no-figma'} onClick={toggle('no-figma')} />
-      </div>
-      <dl>
-        {missing.map((m) => <MissingRow key={m.id} label={m.label} names={m.names} none="Has every component" />)}
-        <MissingRow label="Figma file" names={notInFigma} none="Has every component" />
-        {onlyInFigma.length > 0 && (
-          <div className="flex gap-3 px-4 py-2.5 border-t border-default">
-            <dt className="w-32 max-sm:w-24 shrink-0"><Text weight="medium">Only in Figma</Text></dt>
-            <dd className="flex-1 min-w-0"><Text tone="subtle" title={onlyInFigma.join(', ')}>{nameList(onlyInFigma)}</Text></dd>
-          </div>
-        )}
-      </dl>
+    <div role="group" aria-label="Show components" className="flex flex-wrap gap-px bg-track">
+      {tiers.map((t) => <Stat key={t.count} value={t.names.length} label={tierLabel(t.count, folders.length)} warn={false} active={filter === `in-${t.count}`} onClick={toggle(`in-${t.count}`)} />)}
+      <Stat value={notInFigma.length} label="Missing in Figma" warn active={filter === 'no-figma'} onClick={toggle('no-figma')} />
+    </div>
+  );
+}
+
+function Details({ id, matrix: { missing, notInFigma, onlyInFigma } }: Pick<MatrixCardProps, 'matrix'> & { id: string }) {
+  return (
+    <dl id={id}>
+      {missing.map((m) => <MissingRow key={m.id} label={m.label} names={m.names} none="Has every component" />)}
+      <MissingRow label="Figma file" names={notInFigma} none="Has every component" />
+      {onlyInFigma.length > 0 && (
+        <div className="flex gap-3 px-4 py-2.5 border-t border-default">
+          <dt className="w-32 max-sm:w-24 shrink-0"><Text weight="medium">Only in Figma</Text></dt>
+          <dd className={NAMES}><Text tone="subtle" title={onlyInFigma.join(', ')}>{nameList(onlyInFigma)}</Text></dd>
+        </div>
+      )}
+    </dl>
+  );
+}
+
+/** Above the list, so it stays short: the numbers, or one line in a small window. The rest opens on demand. */
+export function MatrixCard(props: MatrixCardProps): JSX.Element {
+  const [open, setOpen] = useState(false);
+  const small = useViewSize() === 'S';
+  const id = useId();
+  const fold = { open, onToggle: () => setOpen(!open), controls: id };
+  return (
+    <Card label={TITLE} className="shrink-0">
+      {small ? (
+        <Disclosure {...fold} className={cn('px-3', open && 'border-b border-default')}><Text>{summaryOf(props.matrix)}</Text></Disclosure>
+      ) : <CardHeader title={TITLE} action={<Disclosure look="small" {...fold}>{open ? 'Hide details' : 'Show details'}</Disclosure>} />}
+      {(!small || open) && <Stats {...props} />}
+      {open && <Details id={id} matrix={props.matrix} />}
     </Card>
   );
 }

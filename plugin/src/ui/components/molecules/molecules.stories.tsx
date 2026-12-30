@@ -19,7 +19,7 @@ export const CardWithHeader: Story = {
   ),
 };
 export const Stats: Story = {
-  render: () => <div className="flex gap-4"><StatCard value={11} label="values updated" tone="info" /><StatCard value={30} label="values match code" tone="success" /><StatCard value={2} label="values still differ" tone="warning" /></div>,
+  render: () => <div className="flex gap-px overflow-hidden rounded-card border border-default bg-track"><StatCard value={11} label="values updated" tone="info" /><StatCard value={30} label="values match code" tone="success" /><StatCard value={2} label="values still differ" tone="warning" /></div>,
 };
 export const Values: Story = {
   render: () => <div className="flex flex-col gap-2"><ValueText text="blue/550" swatch="#1A73E8" /><ValueText text="48" tone="muted" /><Swatch color="#D9480F" /></div>,

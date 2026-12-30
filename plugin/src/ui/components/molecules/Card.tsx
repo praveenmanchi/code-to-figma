@@ -9,7 +9,7 @@ export interface CardProps {
   children: ReactNode;
 }
 
-/** White card whose rows are separated by lines. */
+/** Panel whose rows are separated by hairlines. */
 export function Card({ label, className, children }: CardProps): JSX.Element {
   return (
     <Surface padding="none" aria-label={label} className={cn('overflow-hidden', className)}>
@@ -27,7 +27,7 @@ export interface CardHeaderProps {
 
 export function CardHeader({ title, badge, action }: CardHeaderProps): JSX.Element {
   return (
-    <div className="flex items-center gap-2 min-h-11 px-4 py-2 bg-header border-b border-default">
+    <div className="flex items-center gap-2 min-h-11 px-4 py-2 border-b border-default">
       <Text as="h2" weight="medium">{title}</Text>
       {badge}
       {action && <span className="ml-auto">{action}</span>}

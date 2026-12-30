@@ -3,7 +3,7 @@ import type { VariantProps } from 'class-variance-authority';
 import type { ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 
-/** Variants mirror the Figma UI kit Badge: tone=neutral|blue|green|amber|red|purple. */
+/** blue: a reading, green: matches the code, amber and red: needs a look, purple: made by the person. */
 export const badgeVariants = cva('inline-flex items-center gap-1 px-2 py-0.5 rounded-pill text-caption font-medium whitespace-nowrap', {
   variants: {
     tone: {

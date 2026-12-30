@@ -1,4 +1,5 @@
 // Pictures for the detailed report: the real component where there is one, else the drawing from its values.
+import { missingVariantText } from '../variables/missingText';
 import type { ReportGallery, ReportPicture } from '../../../shared/spec';
 import type { SpecBox } from '../../lib/specRender';
 import { renderSpec } from '../../lib/specRender';
@@ -64,7 +65,7 @@ async function galleryOf(view: VariablesView, { figma, code }: PictureSources): 
     Promise.all((oneMode ? view.columns.slice(0, 1) : view.columns).map((c) => figmaPicture(oneMode ? 'Figma' : `Figma · ${c.modeName}`, c, figma))),
     Promise.all(view.columns.map((c) => codePicture(c, code))),
   ]);
-  const missing = view.columns.filter((c) => c.missingVariant.length > 0).map((c) => `The ${c.sourceLabel} code has no ${c.missingVariant.join(', ')} variant, so its default is shown.`);
+  const missing = view.columns.filter((c) => c.missingVariant.length > 0).map((c) => missingVariantText(c.sourceLabel, c.missingVariant, c.otherNames));
   return { title: view.variant.label, rows: pictureRows(figmaSide, codeSide), ...(missing.length > 0 ? { note: missing.join(' ') } : {}) };
 }
 

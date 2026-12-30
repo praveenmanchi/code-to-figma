@@ -4,7 +4,7 @@ import type { KnownComponents, MappingSource, SourceModes } from '../../core/map
 import type { InitInfo } from '../../shared/messages';
 import type { ComponentMapping, VariableCatalog } from '../../shared/spec';
 import type {
-  CodeSourceInfo, CollectionSummary, ConnectionMode, FigmaComponentSummary, LibraryFile, LocalLibrarySummary, PlatformIndex, SourceFile, SourceId,
+  CodeSourceInfo, CollectionSummary, ConnectionMode, FigmaComponentSummary, LibraryFile, LocalLibrarySummary, Platform, PlatformIndex, SourceFile, SourceId,
 } from '../../shared/types';
 import { PLATFORMS } from '../../shared/types';
 import type { Edits } from '../workflow/variables/pending';
@@ -28,7 +28,7 @@ export type SourceState =
   /** A folder was chosen in Settings but not scanned yet. */
   | { status: 'picked'; rootLabel: string }
   | { status: 'scanning'; rootLabel: string; done: number; total: number }
-  | { status: 'ready'; index: PlatformIndex; /** Web only: what the preview runs. */ files?: readonly SourceFile[] }
+  | { status: 'ready'; index: PlatformIndex; /** Web only: what the preview runs. */ files?: readonly SourceFile[]; /** The platform most files are for, when it is not the folder's. */ looksLike?: Platform }
   | { status: 'error'; message: string };
 
 /** A code source and how far its scan is. */
@@ -126,6 +126,12 @@ export function folderOf(source: Pick<CodeSource, 'state'>): string | undefined 
   const { state } = source;
   if (state.status === 'picked' || state.status === 'scanning') return state.rootLabel;
   return state.status === 'ready' ? state.index.rootLabel : undefined;
+}
+
+/** What to tell the user when a folder holds the code of another platform. */
+export function folderWarning({ platform, state }: Pick<CodeSource, 'platform' | 'state'>): string | undefined {
+  if (state.status !== 'ready' || !state.looksLike) return undefined;
+  return `This folder looks like ${PLATFORM_LABEL[state.looksLike]} code, not ${PLATFORM_LABEL[platform]}.`;
 }
 
 /** Sources with a folder (scanned or not). */

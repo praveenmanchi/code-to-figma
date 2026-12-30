@@ -6,6 +6,9 @@ import type { RenderRequest } from '../../../core/webrender/types';
 import type { FigmaComponentSummary, SourceId } from '../../../shared/types';
 import type { SpecBox } from '../../lib/specRender';
 import type { Loadable, MappingView } from '../builderTypes';
+import type { VariantCoverage } from './coverageTypes';
+
+export type { ClashCase, NameGap, SharedNeed, UnmatchedValue, VariantCoverage, VariantRest } from './coverageTypes';
 
 /** A value ready to show: what a variable points at in one mode. */
 export interface ShownValue {
@@ -79,6 +82,8 @@ export interface VariableCell {
   readonly shown?: ShownValue;
   readonly edited: boolean;
   readonly status: CellStatus;
+  /** The code does not have this variant, so there is no value to compare with. */
+  readonly noVariant?: boolean;
   /** Why this mode cannot be edited, e.g. because two folders use it. */
   readonly problem?: string;
   /** Line under the cell, e.g. "8, code has 20". */
@@ -124,6 +129,12 @@ export interface FigmaPictureRequest {
   readonly target: ModeTarget;
 }
 
+/** A variant value of Figma, and the names in the code that match nothing in Figma. */
+export interface OtherNames {
+  readonly value: string;
+  readonly names: readonly string[];
+}
+
 /** One code folder, compared in its mode or in the default one. */
 export interface ModeColumn {
   readonly id: string;
@@ -138,6 +149,8 @@ export interface ModeColumn {
   readonly differs: number;
   /** Chosen variant values the code component does not have; its default is shown instead. */
   readonly missingVariant: readonly string[];
+  /** Those of them that the code may have under another name. */
+  readonly otherNames?: readonly OtherNames[];
   /** Values Figma has and the code does not, by name. The drawing of the code takes Figma's sizes and text styling for them. */
   readonly notInCode: readonly string[];
   readonly figma: PreviewSide;
@@ -169,12 +182,40 @@ export interface VariablesView {
   readonly counts: VariableCounts;
 }
 
+/** A value a new variable gets in a mode that was not edited. */
+export interface FilledValue {
+  readonly slotKey: string;
+  /** Name of the variable. */
+  readonly name: string;
+  readonly modeId: string;
+  readonly modeName: string;
+  readonly value: ShownValue;
+  readonly write: VariableValue;
+  /** What the layer shows now, the code of the variant itself, the code of the default variant, or the value that was edited in another mode. */
+  readonly source: 'layer' | 'own' | 'code' | 'edit';
+}
+
+/** The last thing that changed many values at once; it can be taken back until something else changes. */
+export interface LastStep {
+  readonly kind: 'matched' | 'discarded';
+  /** Values it changed. */
+  readonly count: number;
+}
+
 /** A variable, or a value that needs one, in one code folder. */
 export interface InventoryValue {
   readonly status: CellStatus;
   readonly shown?: ShownValue;
   /** `token`: the name the code uses, e.g. "Color.brandPrimary". */
   readonly code?: { readonly text: string; readonly swatch?: string; readonly token?: string };
+  /** `shown` is a new value that is not in Figma yet. */
+  readonly edited?: boolean;
+  /** Only these variants are changed, the others still need the value. */
+  readonly changedIn?: string;
+  /** What is left to do in the others, e.g. "Not set in Primary, small". */
+  readonly left?: string;
+  /** No code of a variant was found to compare with. */
+  readonly noVariant?: boolean;
 }
 
 export interface InventoryItem {
@@ -191,6 +232,8 @@ export interface InventoryItem {
   /** Library variable that has exactly this value already. */
   readonly suggestion?: string;
   readonly note?: string;
+  /** Without a layer variable in Figma now, but every value is set and matches: nothing is left to do. */
+  readonly settled?: boolean;
 }
 
 export type InventoryGroup = 'used' | 'missing' | 'notInCode';
@@ -238,6 +281,8 @@ export interface ChangedColumn {
   readonly noLayer: readonly string[];
   readonly notInCode: readonly string[];
   readonly missingVariant: readonly string[];
+  /** Those of them that the code may have under another name. */
+  readonly otherNames?: readonly OtherNames[];
   readonly run?: CodeRun;
 }
 
@@ -259,6 +304,10 @@ export interface UpdateSummary {
   readonly simulated: boolean;
   readonly edits: readonly VariableEdit[];
   readonly view: VariablesView;
+  /** What new variables get in the other modes. */
+  readonly fills?: readonly FilledValue[];
+  /** All variants, as they were when it was sent. */
+  readonly coverage?: VariantCoverage;
 }
 
 export interface DraftRequest {
@@ -281,6 +330,8 @@ export interface VariablesApi {
   readonly collectionName: string;
   /** Every edit of the open component, also of variants not shown now. */
   readonly edits: readonly VariableEdit[];
+  /** What new variables get in the modes that were not edited. */
+  readonly fills?: readonly FilledValue[];
   /** Edits of all components, to be saved; `restore` puts them back. */
   readonly allEdits: SavedEdits;
   restore(edits: SavedEdits): void;
@@ -292,8 +343,10 @@ export interface VariablesApi {
   setLayout(layout: PreviewLayout): void;
   /** What the edits change, per variant; the shown variant first. */
   changePreviews(): readonly ChangePreview[];
-  /** Every variable of the open component; undefined while it is read. */
+  /** Every variable of the open component, with the edits; undefined while it is read. */
   inventory(): Inventory | undefined;
+  /** What still differs over all variants; undefined while the component is read. */
+  coverage(): VariantCoverage | undefined;
   /** The report as it would be made now; nothing is sent. */
   draft(request: DraftRequest): UpdateSummary | undefined;
   /** Library variables that fit the row, closest to the code value first. */
@@ -302,8 +355,13 @@ export interface VariablesApi {
   pickVariable(row: VariableRow, cell: VariableCell, variableId: string): void;
   /** Writes a typed value; false when it is not a value for this row. */
   setCustom(row: VariableRow, cell: VariableCell, text: string): boolean;
+  /** Puts one cell back to what Figma has now. */
+  resetValue(cell: VariableCell): void;
   matchAll(): void;
   discard(): void;
+  readonly lastStep?: LastStep;
+  /** Takes the last step back; does nothing without one. */
+  undo(): void;
   readonly branches: Loadable<BranchList>;
   loadBranches(): void;
   readonly updating: boolean;

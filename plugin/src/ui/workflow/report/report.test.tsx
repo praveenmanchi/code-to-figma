@@ -142,6 +142,45 @@ describe('a report that stops halfway', () => {
   });
 });
 
+describe('a report that is stopped', () => {
+  it('ends after the frame that is being added', async () => {
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => { answer = resolve; });
+    const mock = bridgeWith(PLACED);
+    const bridge = { ...mock, request: (async (t: never, p: never) => {
+      const placed = await mock.request(t, p);
+      if (t === 'report:place' && mock.sent.length === 2) await held;
+      return placed;
+    }) as Bridge['request'] };
+    show(bridge, await demoState());
+    await screen.findByRole('button', { name: 'Open Button' });
+    fireEvent.click(screen.getByRole('button', { name: 'Create report' }));
+    create();
+    await screen.findByText('Adding Button to Figma (2 of 7)…');
+    fireEvent.click(dialog().getByRole('button', { name: 'Stop after this frame' }));
+    answer();
+    expect(await screen.findByText('The report was stopped')).toBeInTheDocument();
+    expect(screen.getByText(/^2 of 7 frames were added to the Audits page\./)).toBeInTheDocument();
+    expect(mock.sent.filter((p) => p.frames!.length > 0)).toHaveLength(2);
+    // Nothing more is added: the last message only ends the undo step.
+    expect(mock.sent.slice(2)).toMatchObject([{ frames: [], options: { pageId: '1:1', placedIds: ['f0', 'f1'], more: false } }]);
+  });
+  it('adds nothing when it is stopped while the components are read', async () => {
+    const mock = bridgeWith(PLACED);
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => { answer = resolve; });
+    const state = await demoState();
+    const bridge = { ...mock, request: (async (t: never, p: never) => { if (t === 'variables:catalog') await held; return mock.request(t, p); }) as Bridge['request'] };
+    show(bridge, state);
+    fireEvent.click(await screen.findByRole('button', { name: 'Create report' }));
+    create();
+    fireEvent.click(dialog().getByRole('button', { name: 'Stop' }));
+    answer();
+    expect(await screen.findByText('Nothing was added to Figma.')).toBeInTheDocument();
+    expect(mock.sent).toEqual([]);
+  });
+});
+
 describe('without the variables read yet', () => {
   it('uses the collections that are read for the report', async () => {
     const state = await demoState();
@@ -156,7 +195,8 @@ describe('without the variables read yet', () => {
 describe('on the screens', () => {
   it('filters by the matrix and lists the variables by group', async () => {
     show(bridgeWith(() => undefined), await demoState());
-    const matrix = within(await screen.findByRole('region', { name: 'Component matrix' }));
+    const matrix = within(await screen.findByRole('region', { name: 'What your folders have in common' }));
+    fireEvent.click(matrix.getByRole('button', { name: /Show details/ }));
     expect(matrix.getByText('4 missing: Chip, TextField, Toggle, Badge')).toBeInTheDocument();
     fireEvent.click(matrix.getByRole('button', { name: '2 In all 4 folders' }));
     expect(screen.getAllByRole('rowheader').map((h) => h.getAttribute('title'))).toEqual(['Button', 'Card']);

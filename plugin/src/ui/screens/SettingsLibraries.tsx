@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { Alert, Badge, Button, Card, CardHeader, CardNote, Input, LineIcon, SegmentedControl, Select, Text } from '../components';
+import { useFocusTarget } from '../hooks/useFocusTarget';
 import { LOCAL_BUSY_KEY } from '../hooks/useLibraries';
 import type { LibrariesApi } from '../hooks/useLibraries';
 import { plural } from '../lib/diffFormat';
@@ -54,16 +55,16 @@ function TokenRow({ libs }: { libs: LibrariesApi }) {
 }
 
 function SyncButton({ name, busy, onClick }: { name: string; busy: boolean; onClick: () => void }) {
-  return <Button size="sm" className="max-sm:h-9 max-sm:flex-1" icon={<LineIcon name="refresh" />} loading={busy} aria-label={`Sync ${name}`} onClick={onClick}>Sync</Button>;
+  return <Button size="sm" className="max-sm:h-9 max-sm:grow max-sm:shrink-0" icon={<LineIcon name="refresh" />} loading={busy} aria-label={`Sync ${name}`} onClick={onClick}>Sync</Button>;
 }
 
-function Files({ libs }: { libs: LibrariesApi }) {
+function Files({ libs, onRemoved }: { libs: LibrariesApi; onRemoved: () => void }) {
   const { state } = useApp();
   if (state.connection === 'library') {
     const { local, localError } = state;
     return (
       <Row title={local?.fileName ?? 'The open file'} note={local ? contents(componentsIn(local), variablesIn(local)) : localError ?? 'Reading the file…'}>
-        <Badge tone="blue">Open file</Badge>
+        <Badge tone="blue" className="max-sm:self-start">Open file</Badge>
         <SyncButton name="the open file" busy={libs.busyKeys.has(LOCAL_BUSY_KEY)} onClick={() => void libs.refreshLocal()} />
       </Row>
     );
@@ -78,7 +79,7 @@ function Files({ libs }: { libs: LibrariesApi }) {
           </span>
           <span className="flex gap-2">
             <SyncButton name={f.name} busy={libs.busyKeys.has(f.key)} onClick={() => void libs.sync(f)} />
-            <Button size="sm" variant="ghost" className="max-sm:h-9" aria-label={`Remove ${f.name}`} onClick={() => libs.remove(f)}>Remove</Button>
+            <Button size="sm" variant="ghost" className="max-sm:h-9" aria-label={`Remove ${f.name}`} onClick={() => { libs.remove(f); onRemoved(); }}>Remove</Button>
           </span>
         </Row>
       ))}
@@ -97,20 +98,27 @@ function CollectionRow({ api }: { api: MappingBuilderApi }) {
   );
 }
 
-function AddFile({ libs }: { libs: LibrariesApi }) {
+/** data-focus-target of "Add Figma file". */
+const ADD = 'add-file';
+
+function AddFile({ libs, onClosed }: { libs: LibrariesApi; onClosed: () => void }) {
   const { state, dispatch } = useApp();
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState('');
+  const close = (): void => {
+    setOpen(false);
+    onClosed();
+  };
   const submit = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
     if (!(await libs.add(url.trim(), 'auto'))) return;
     if (state.libraries.length === 0) dispatch({ type: 'connection', mode: 'rest', startedAt: state.settingsCancelled });
     setUrl('');
-    setOpen(false);
+    close();
   };
   if (!open) {
     return (
-      <CardNote action={<Button icon={<LineIcon name="plus" />} className="max-sm:w-full" onClick={() => setOpen(true)}>Add Figma file</Button>}>
+      <CardNote action={<Button icon={<LineIcon name="plus" />} className="max-sm:w-full" data-focus-target={ADD} onClick={() => setOpen(true)}>Add Figma file</Button>}>
         Paste a link to another component or variable file.
       </CardNote>
     );
@@ -119,7 +127,7 @@ function AddFile({ libs }: { libs: LibrariesApi }) {
     <form onSubmit={(e) => void submit(e)} className="flex flex-wrap items-center gap-2 px-4 py-3">
       <Input autoFocus type="url" aria-label="Figma file link" placeholder="https://www.figma.com/design/…" value={url} onChange={(e) => setUrl(e.target.value)} className="flex-1 min-w-52" />
       <Button type="submit" variant="primary" disabled={url.trim() === '' || state.token === ''} loading={libs.busyKeys.has('add')}>Add</Button>
-      <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+      <Button variant="ghost" aria-label="Cancel adding a file" onClick={close}>Cancel</Button>
       {state.token === '' && <Text variant="caption" tone="subtle" className="w-full">Add an access token first.</Text>}
     </form>
   );
@@ -127,6 +135,7 @@ function AddFile({ libs }: { libs: LibrariesApi }) {
 
 export function SettingsLibraries({ api, libs }: SettingsLibrariesProps): JSX.Element {
   const { state, dispatch } = useApp();
+  const { root, focusOn } = useFocusTarget<HTMLDivElement>();
   const linked = state.libraries.length > 0 || state.connection === 'rest';
   return (
     <Card label="Figma libraries" className="shrink-0">
@@ -137,10 +146,12 @@ export function SettingsLibraries({ api, libs }: SettingsLibrariesProps): JSX.El
           <SegmentedControl label="Read from" value={state.connection} onChange={(mode) => dispatch({ type: 'connection', mode })} options={[{ value: 'library', label: 'Open file' }, { value: 'rest', label: 'Linked files' }]} />
         </Row>
       )}
-      <Files libs={libs} />
-      {libs.error && <div className="px-4 py-3 border-b border-default"><Alert variant="error" title="That did not work">{libs.error}</Alert></div>}
-      <CollectionRow api={api} />
-      <AddFile libs={libs} />
+      <div ref={root}>
+        <Files libs={libs} onRemoved={() => focusOn(ADD)} />
+        {libs.error && <div className="px-4 py-3 border-b border-default"><Alert variant="error" title="That did not work">{libs.error}</Alert></div>}
+        <CollectionRow api={api} />
+        <AddFile libs={libs} onClosed={() => focusOn(ADD)} />
+      </div>
     </Card>
   );
 }

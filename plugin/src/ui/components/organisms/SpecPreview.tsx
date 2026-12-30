@@ -32,7 +32,7 @@ export function SpecPreview({ box, scale, part, outline }: SpecPreviewProps): JS
   return (
     <span
       aria-hidden="true"
-      className="inline-flex items-center justify-center shrink-0 overflow-hidden whitespace-nowrap"
+      className="inline-flex items-center justify-center shrink-0 overflow-hidden whitespace-nowrap forced-color-adjust-none"
       style={{
         height: px(box.height), width: px(box.width), borderRadius: px(box.radius),
         ...paint(box, px, part, outline),

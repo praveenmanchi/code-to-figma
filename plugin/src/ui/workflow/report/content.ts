@@ -61,8 +61,12 @@ export function overviewFrame(matrix: ComponentMatrix, notCompared: readonly Not
 /** The comparison of every variant as Figma is now. */
 export const viewsOf = (input: Omit<ViewInput, 'edits'>): VariablesView[] => buildViews({ ...input, edits: {} });
 
-function comparedCell({ status, code, shown }: VariableCell): ReportCell {
-  if (!code) return { text: shown?.name ?? shown?.text ?? 'None', sub: 'Not in code', tone: 'muted' };
+/** Why there is no value to compare with. */
+const noCode = ({ noVariant }: { readonly noVariant?: boolean }): string => (noVariant ? 'Variant not in code' : 'Not in code');
+
+function comparedCell(cell: VariableCell): ReportCell {
+  const { status, code, shown } = cell;
+  if (!code) return { text: shown?.name ?? shown?.text ?? 'None', sub: noCode(cell), tone: 'muted' };
   const figma = shown ? shown.name && shown.name !== shown.text && !shown.swatch ? `${shown.text} (${shown.name})` : shown.name ?? shown.text : 'nothing';
   const color = code.swatch ? { color: code.swatch } : {};
   return status === 'match' ? { text: code.text, sub: 'Matches Figma', ...color } : { text: code.text, sub: `Figma has ${figma}`, tone: 'warn', ...color };
@@ -84,13 +88,14 @@ export function differencesTable(all: readonly VariablesView[]): ReportTable {
   };
 }
 
-function usedCell({ shown, code, status }: InventoryValue): ReportCell {
+function usedCell(value: InventoryValue): ReportCell {
+  const { shown, code, status } = value;
   const token = code?.token ? ` (${code.token})` : '';
-  const sub = !code ? 'Not in code' : status === 'match' ? `Same in code${token}` : `Code has ${code.text}${token}`;
+  const sub = !code ? noCode(value) : status === 'match' ? `Same in code${token}` : `Code has ${code.text}${token}`;
   return { ...shownCell(shown), sub, ...(status === 'differs' ? { tone: 'warn' as const } : {}) };
 }
 
-const missingCell = ({ code }: InventoryValue): ReportCell => (code ? { text: code.text, ...(code.swatch ? { color: code.swatch } : {}), ...(code.token ? { sub: code.token } : {}) } : { text: 'Not in code', tone: 'muted' });
+const missingCell = ({ code, ...value }: InventoryValue): ReportCell => (code ? { text: code.text, ...(code.swatch ? { color: code.swatch } : {}), ...(code.token ? { sub: code.token } : {}) } : { text: noCode(value), tone: 'muted' });
 
 function missingName(item: InventoryItem): ReportCell {
   const hint = item.note ?? (item.suggestion ? `${item.suggestion} has this value` : 'Suggested name of a new variable');

@@ -14,4 +14,8 @@ export { SpecPreview } from './SpecPreview';
 export type { SpecPart, SpecPreviewProps } from './SpecPreview';
 export { VariablePicker } from './VariablePicker';
 export type { VariablePickerProps } from './VariablePicker';
+export { ScanCloud } from './ScanCloud';
+export type { ScanCloudProps, ScanLayer } from './ScanCloud';
+export { WelcomeBanner } from './WelcomeBanner';
+export type { WelcomeBannerProps } from './WelcomeBanner';
 export { ResizeHandle } from './ResizeHandle';

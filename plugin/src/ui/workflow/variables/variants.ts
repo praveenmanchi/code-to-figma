@@ -2,7 +2,7 @@
 import { isStateProp } from '../../../core/figma/stateValues';
 import { stateRank } from '../../../core/compare/labels';
 import type { FigmaComponentSpec, SpecState, VariantMapping, VariantProp, VariantSelection } from '../../../shared/spec';
-import type { VariantOption } from './types';
+import type { OtherNames, VariantOption } from './types';
 
 const idOf = (variant: VariantSelection, state: SpecState): string =>
   [...Object.entries(variant).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`), state].join('|');
@@ -11,6 +11,9 @@ const sentence = (words: readonly string[]): string => {
   const text = words.join(', ').toLowerCase();
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
+
+/** "Primary, medium": the label without the state. Empty when the component has no variants. */
+export const variantName = ({ label, state }: Pick<VariantOption, 'label' | 'state'>): string => (label.toLowerCase().endsWith(`, ${state.toLowerCase()}`) ? label.slice(0, -state.length - 2) : '');
 
 /** The variant without its state. */
 export const variantKeyOf = (option: Pick<VariantOption, 'variant'>): string => idOf(option.variant, 'default');
@@ -50,9 +53,53 @@ export interface CodeVariant {
   readonly selection: VariantSelection;
   /** Figma values the code has no counterpart for. */
   readonly missing: readonly string[];
+  /** Those of them that the code may have under another name. */
+  readonly otherNames: readonly OtherNames[];
+  /** The properties of the code that lack them. */
+  readonly unmatched: readonly string[];
+  /** The Figma properties of missing values that the code does not have at all. */
+  readonly unknown: readonly string[];
+  /** The Figma variant with what the code does have in place of what it lacks: what the code can be compared with. */
+  readonly nearest: VariantSelection;
 }
 
 const same = (a: string | undefined, b: string | undefined): boolean => a !== undefined && b !== undefined && a.toLowerCase() === b.toLowerCase();
+
+interface Lookup {
+  readonly map: readonly VariantMapping[];
+  /** The defaults of the code. */
+  readonly base: VariantSelection;
+  readonly defaults: VariantSelection;
+}
+
+const mappingOf = (prop: string, { map }: Pick<Lookup, 'map'>): VariantMapping | undefined => map.find((m) => m.figmaProp === prop && m.codeValues.length > 0);
+
+/**
+ * Whether the code has no counterpart for a value it was not matched with. Default belongs to default, whatever the code
+ * calls it, unless the default of the code is known to be another value of Figma.
+ */
+function lacks(prop: string, value: string, lookup: Lookup): boolean {
+  if (!same(lookup.defaults[prop], value)) return true;
+  const mapping = mappingOf(prop, lookup);
+  const own = mapping?.valueMap[lookup.base[mapping.codeProp] ?? ''];
+  return own !== undefined && !same(own, value);
+}
+
+/** The names in the code that match nothing in Figma. The default of the code is not one when it is compared with the default of Figma. */
+function namesLeft(prop: string, lookup: Lookup): string[] {
+  const mapping = mappingOf(prop, lookup);
+  if (!mapping) return [];
+  const paired = !Object.values(mapping.valueMap).some((v) => same(v, lookup.defaults[prop]));
+  return mapping.codeValues.filter((v) => mapping.valueMap[v] === undefined && !(paired && v === lookup.base[mapping.codeProp]));
+}
+
+/** A value of the property that the code does have: the default of Figma, else that of the code, else any known by name. */
+function standIn(prop: string, lookup: Lookup): string | undefined {
+  const value = lookup.defaults[prop];
+  const { valueMap = {}, codeProp = '' } = mappingOf(prop, lookup) ?? {};
+  const named = Object.values(valueMap);
+  return named.find((v) => same(v, value)) ?? valueMap[lookup.base[codeProp] ?? ''] ?? named[0] ?? value;
+}
 
 /** The code variant shown next to a Figma variant: mapped values, else the code defaults. */
 export function codeVariantFor(figma: VariantSelection, map: readonly VariantMapping[], props: readonly VariantProp[], defaults: VariantSelection): CodeVariant {
@@ -66,7 +113,17 @@ export function codeVariantFor(figma: VariantSelection, map: readonly VariantMap
     return code === undefined ? [] : [{ prop: m.codeProp, figmaProp: m.figmaProp, code }];
   });
   const covered = new Set(picked.map((p) => p.figmaProp));
-  // A property the code does not have only matters once the user leaves its default.
-  const missing = Object.entries(figma).flatMap(([prop, value]) => (covered.has(prop) || same(defaults[prop], value) ? [] : [value]));
-  return { selection: { ...base, ...Object.fromEntries(picked.map((p) => [p.prop, p.code])) }, missing };
+  const lookup: Lookup = { map, base, defaults };
+  const missing = Object.entries(figma).filter(([prop, value]) => !covered.has(prop) && lacks(prop, value, lookup));
+  const gone = new Set(missing.map(([prop]) => prop));
+  // A property without a default in Figma (a state) is left open.
+  const stand = [...gone].flatMap((prop) => { const value = standIn(prop, lookup); return value === undefined ? [] : [[prop, value] as const]; });
+  return {
+    selection: { ...base, ...Object.fromEntries(picked.map((p) => [p.prop, p.code])) },
+    missing: missing.map(([, value]) => value),
+    otherNames: missing.flatMap(([prop, value]) => { const names = namesLeft(prop, lookup); return names.length > 0 ? [{ value, names }] : []; }),
+    unmatched: [...gone].flatMap((prop) => mappingOf(prop, lookup)?.codeProp ?? []),
+    unknown: [...gone].filter((prop) => !mappingOf(prop, lookup)),
+    nearest: Object.fromEntries([...Object.entries(figma).filter(([prop]) => !gone.has(prop)), ...stand]),
+  };
 }

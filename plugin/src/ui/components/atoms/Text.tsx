@@ -7,8 +7,9 @@ import { cn } from '../../lib/cn';
 export const textVariants = cva('', {
   variants: {
     variant: {
-      heading: 'text-heading font-semibold max-sm:text-stat',
-      section: 'text-section font-semibold',
+      heading: 'text-heading font-semibold tracking-(--c2f-tracking-heading) max-sm:text-stat max-sm:tracking-tight',
+      section: 'text-section font-semibold tracking-tight',
+      stat: 'text-stat tracking-tight',
       lead: 'text-lead',
       body: 'text-body',
       code: 'text-code font-mono',
@@ -19,6 +20,7 @@ export const textVariants = cva('', {
       subtle: 'text-subtle',
       muted: 'text-muted',
       info: 'text-info',
+      edited: 'text-edited',
       brand: 'text-brand',
       success: 'text-success',
       warning: 'text-warning',

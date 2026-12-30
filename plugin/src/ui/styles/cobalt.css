@@ -1,0 +1,84 @@
+/* The Start banner, after the Cobalt theme: light paper, a field of code characters that settles into order, keycap buttons and
+   cut corners. Its colours live here only, so nothing else in the plugin can use them. The canvas reads --cb-glyph-*. */
+[data-theme="cobalt"] {
+  --cb-paper: oklch(98.6% 0.005 250);
+  --cb-paper-2: oklch(96.2% 0.008 252);
+  --cb-ink: oklch(21% 0.028 262);
+  --cb-ink-2: oklch(36% 0.022 260);
+  --cb-rule-2: oklch(83% 0.012 252);
+  --cb-accent: oklch(52% 0.19 258);
+  --cb-accent-hi: oklch(56% 0.19 258);
+  --cb-accent-ink: oklch(98.6% 0.005 250);
+  --cb-accent-edge: oklch(39% 0.16 260);
+  --cb-key-face: oklch(99.4% 0.003 250);
+  --cb-key-edge: oklch(80% 0.016 254);
+  --cb-glyph-1: oklch(84% 0.035 254);
+  --cb-glyph-2: oklch(75% 0.065 255);
+  --cb-glyph-3: oklch(64% 0.11 256);
+  --cb-glyph-4: oklch(52% 0.19 258);
+  --cb-glyph-5: oklch(43% 0.2 262);
+  --cb-font-display: "Familjen Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --cb-font-body: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --cb-shadow-key: 0 3px 0 0 var(--cb-key-edge), 0 6px 8px -4px oklch(21% 0.028 262 / 0.28);
+  --cb-shadow-key-accent: 0 3px 0 0 var(--cb-accent-edge), 0 6px 8px -4px oklch(30% 0.12 260 / 0.45);
+  --cb-shadow-key-press: inset 0 1px 2px oklch(21% 0.028 262 / 0.14);
+}
+
+.cobalt {
+  color-scheme: light;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  min-height: 380px;
+  border-radius: 10px;
+  background: var(--cb-paper);
+  color: var(--cb-ink);
+  font-family: var(--cb-font-body);
+  font-weight: 400;
+  font-variation-settings: normal;
+}
+@supports (corner-shape: bevel) {
+  .cobalt { border-radius: 28px 4px; corner-shape: bevel round; }
+}
+
+.cobalt-text { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 20px; padding: 40px 8px 40px 40px; }
+.cobalt .cobalt-title { max-width: 11ch; font-family: var(--cb-font-display); font-size: clamp(36px, 5vw, 60px); font-weight: 600; font-variation-settings: normal; line-height: 1.02; letter-spacing: -0.028em; }
+.cobalt-lead { max-width: 46ch; font-size: 16px; line-height: 1.5; color: var(--cb-ink-2); }
+.cobalt-keys { display: flex; flex-wrap: wrap; gap: 12px; padding-top: 4px; }
+
+.cobalt-field { position: relative; min-height: 0; overflow: hidden; }
+.cobalt-field canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* The names stand on paper, never on the characters. */
+.cobalt-lanes { position: absolute; inset: 0; display: grid; grid-auto-rows: minmax(0, 1fr); align-items: center; justify-items: start; }
+.cobalt-name { max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--cb-rule-2); border-radius: 4px; background: var(--cb-paper); padding: 4px 8px; font-family: var(--cb-font-display); font-size: 14px; font-weight: 500; line-height: 20px; }
+@supports (corner-shape: bevel) { .cobalt-name { border-radius: 8px 2px; corner-shape: bevel round; } }
+.cobalt-name-out { position: absolute; top: 50%; right: 24px; transform: translateY(-50%); }
+
+.key {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 20px;
+  border: 1px solid var(--cb-rule-2); border-radius: 6px;
+  background: var(--cb-key-face); color: var(--cb-ink);
+  font-family: var(--cb-font-display); font-size: 16px; font-weight: 500; line-height: 1; white-space: nowrap;
+  box-shadow: var(--cb-shadow-key);
+  transition: transform var(--dur-micro) var(--ease-out), box-shadow var(--dur-micro) var(--ease-out);
+}
+.key-primary { border-color: var(--cb-accent-edge); background: var(--cb-accent); color: var(--cb-accent-ink); box-shadow: var(--cb-shadow-key-accent); }
+@media (hover: hover) {
+  .key:hover:enabled { transform: translateY(-1px); }
+  .key-primary:hover:enabled { background: var(--cb-accent-hi); }
+}
+.key:active:enabled { transform: translateY(3px); box-shadow: var(--cb-shadow-key-press); }
+.key:focus-visible { outline-color: var(--cb-accent); outline-offset: 5px; }
+.key:disabled { opacity: 0.55; cursor: not-allowed; }
+
+@media (max-width: 1023px) { .cobalt { min-height: 340px; } .cobalt-text { padding: 32px 8px 32px 28px; } }
+/* The field moves under the text. */
+@media (max-width: 639px) {
+  .cobalt { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .cobalt-text { gap: 16px; padding: 28px 20px 24px; }
+  .cobalt-field { height: 144px; }
+  .cobalt-lanes { padding-left: 20px; }
+  .cobalt-name { padding: 2px 8px; font-size: 12px; line-height: 16px; }
+}

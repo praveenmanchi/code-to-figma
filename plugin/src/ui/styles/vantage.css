@@ -1,0 +1,66 @@
+/* The onboarding screens (Start, Settings, Scan), after the Vantage theme: blue-black ground, frames that only mark their corners,
+   light Geologica and one lime signal for what is found, live or the main action. It gives the primitives of tokens.css other
+   values, so every shared control follows. The point cloud reads --vt-point-* and --c2f-accent. */
+[data-theme="vantage"] {
+  --c2f-paper-3: oklch(11.5% 0.011 235);
+  --c2f-paper: oklch(13.5% 0.012 235);
+  --c2f-paper-2: oklch(17% 0.014 235);
+  --c2f-raised: oklch(22% 0.016 235);
+  --c2f-ink: oklch(95% 0.006 230);
+  --c2f-ink-2: oklch(82% 0.012 230);
+  --c2f-muted: oklch(68% 0.016 230);
+  --c2f-faint: oklch(56% 0.016 230);
+  --c2f-rule: oklch(27% 0.014 235);
+  --c2f-rule-2: oklch(38% 0.016 235);
+  --c2f-field: oklch(54% 0.016 235);
+  --c2f-accent: oklch(89% 0.19 126);
+  --c2f-accent-hi: oklch(93% 0.17 126);
+  --c2f-accent-ink: oklch(19% 0.04 126);
+  --c2f-accent-soft: oklch(27% 0.05 126);
+  /* One hue besides the lime: readings are steel here, and what is found is lime. */
+  --c2f-cool: oklch(86% 0.02 225);
+  --c2f-cool-soft: oklch(24% 0.018 235);
+  --c2f-cool-rule: oklch(38% 0.018 235);
+  --c2f-ok: oklch(89% 0.19 126);
+  --c2f-ok-soft: oklch(23% 0.035 126);
+  --c2f-ok-rule: oklch(40% 0.07 126);
+
+  --vt-point-lo: oklch(42% 0.04 245);
+  --vt-point-mid: oklch(70% 0.04 232);
+  --vt-point-hi: oklch(96% 0.02 215);
+  --vt-tick: 10px;
+
+  --c2f-font: "Geologica", ui-sans-serif, system-ui, sans-serif;
+  --radius-card: 4px;
+  --radius-control: 4px;
+  --radius-control-sm: 4px;
+}
+
+[data-theme="vantage"] {
+  display: contents;
+  color: var(--c2f-ink);
+  font-family: var(--c2f-font);
+  font-weight: 300;
+  font-variation-settings: "SHRP" 0;
+}
+[data-theme="vantage"] :is(h1, h2) { font-weight: 300; font-variation-settings: "SHRP" 100; }
+[data-theme="vantage"] h1 { letter-spacing: -0.035em; }
+[data-theme="vantage"] :is(.font-medium, .font-semibold):not(h1, h2) { font-weight: 400; }
+[data-theme="vantage"] [data-ui="button"] { border-radius: 999px; font-weight: 400; }
+
+/* A frame is drawn only at its corners. */
+[data-theme="vantage"] [data-ui="panel"], .ticks { position: relative; border-color: transparent; }
+[data-theme="vantage"] [data-ui="panel"]::after, .ticks::after {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  border: 1px solid var(--c2f-faint);
+  mask: conic-gradient(at var(--vt-tick) var(--vt-tick), transparent 75%, black 0) 0 0 / calc(100% - var(--vt-tick)) calc(100% - var(--vt-tick));
+}
+
+.vantage-title { font-size: clamp(32px, 4.4vw, 56px); line-height: 1; }
+.scan-stage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); min-height: 340px; }
+.scan-cloud { position: relative; min-height: 0; overflow: hidden; }
+.scan-cloud canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+@media (max-width: 639px) {
+  .scan-stage { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .scan-cloud { order: -1; height: 200px; }
+}

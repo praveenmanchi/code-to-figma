@@ -21,6 +21,8 @@ afterEach(() => resize(LARGE));
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const click = (name: string | RegExp) => fireEvent.click(button(name));
 const heading = (name: string | RegExp) => screen.findByRole('heading', { level: 1, name }, { timeout: 5000 });
+/** The line above the buttons that counts the changes. */
+const counts = () => within(screen.getByRole('contentinfo')).getByRole('status');
 const failing = (type: string, message: string): Bridge => {
   const bridge = createMockBridge(0, DEMO_SCENE);
   return { ...bridge, request: ((t: never, ...rest: [never]) => (t === type ? Promise.reject(new Error(message)) : bridge.request(t, ...rest))) as Bridge['request'] };
@@ -47,18 +49,18 @@ describe('App', () => {
   it('goes from the start to a report', async () => {
     await openButton();
     const background = await screen.findByRole('button', { name: 'Background, Android: blue/500' });
-    expect(screen.getByRole('status')).toHaveTextContent('0 values changed. 11 still differ from code.');
+    expect(counts()).toHaveTextContent('0 values changed. Primary, medium: 11 differ from code. Other variants: 1 more.');
     expect(button('Update variables')).toBeDisabled();
 
     fireEvent.click(background);
     const picker = screen.getByRole('dialog', { name: 'Background, Android' });
-    fireEvent.click(within(picker).getByRole('button', { name: 'Use blue/550' }));
+    fireEvent.click(within(picker).getByRole('option', { name: /blue\/550/ }));
     expect(button('Background, Android: blue/550')).toHaveFocus();
-    expect(screen.getByRole('status')).toHaveTextContent('1 value changed. 10 still differ from code.');
+    expect(counts()).toHaveTextContent('1 value changed. Primary, medium: 10 differ from code.');
 
-    click('Discard');
+    click('Discard 1 change');
     click('Match all to code');
-    expect(screen.getByRole('status')).toHaveTextContent('11 values changed. 0 still differ from code.');
+    expect(counts()).toHaveTextContent('11 values changed. Primary, medium: 0 differ from code. Other variants: 1 differs.');
     click('Update variables');
     expect(await screen.findByText('Sample branches')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('radio', { name: /spring-refresh/ }));
@@ -67,14 +69,33 @@ describe('App', () => {
     await heading('Variables updated and report created');
     expect(screen.getByText('Simulated update')).toBeInTheDocument();
     expect(screen.getByText(/on the branch spring-refresh/)).toBeInTheDocument();
-    expect(button('Open branch')).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Open branch' })).toBeNull();
     click('Open report');
     expect(screen.getByText('Preview of the report. It was not added to Figma.')).toBeInTheDocument();
     expect(within(screen.getByRole('list', { name: 'Updated variables' })).getAllByRole('listitem')).toHaveLength(11);
     fireEvent.click(screen.getAllByRole('button', { name: /^Back/ })[0]);
     click('Choose another component');
     click('Open Button');
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('0 values changed. 0 still differ from code.'));
+    await waitFor(() => expect(counts()).toHaveTextContent('0 values changed. Primary, medium: 0 differ from code.'));
+  });
+
+  it.each(['update', 'report'])('opens the variant that is left from the %s screen', async (from) => {
+    await openButton();
+    await screen.findByRole('button', { name: 'Background, Android: blue/500' });
+    click('Match all to code');
+    click('Update variables');
+    fireEvent.click(await screen.findByRole('radio', { name: /spring-refresh/ }));
+    click('Update and create report');
+    await heading('Variables updated and report created');
+    if (from === 'report') click('Open report');
+    const left = screen.getByRole('region', { name: 'Other variants' });
+    const open = within(left).getByRole('button', { name: /^Open Primary, small/ });
+    open.focus();
+    fireEvent.click(open);
+    const title = await heading('Button');
+    await waitFor(() => expect(title).toHaveFocus());
+    expect(counts()).toHaveTextContent(/^0 values changed\. Primary, small: 1 differs from code\./);
+    expect(screen.queryByRole('button', { name: 'Back to the update' })).toBeNull();
   });
 
   it('shows one mode at a time in a small window', async () => {
@@ -120,7 +141,7 @@ describe('App', () => {
     click('Update and create report');
     expect(await screen.findByText('No edit access')).toBeInTheDocument();
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByRole('status')).toHaveTextContent('11 values changed.');
+    expect(counts()).toHaveTextContent('11 values changed.');
   });
 
   it('cannot update when there are no branches to choose from', async () => {
@@ -197,7 +218,7 @@ describe('App', () => {
     click('Settings');
     await act(async () => { click('Sync the open file'); });
     click('Cancel');
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('11 values changed. 0 still differ from code.'));
+    await waitFor(() => expect(counts()).toHaveTextContent('11 values changed. Primary, medium: 0 differ from code. Other variants: 1 differs.'));
   });
 
   it('does not carry values over to another Figma component', async () => {
@@ -209,10 +230,10 @@ describe('App', () => {
       fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name }));
     };
     choose(/^Card/);
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/^0 values changed/));
+    await waitFor(() => expect(counts()).toHaveTextContent(/^0 values changed/));
     expect(button('Update variables')).toBeDisabled();
     choose(/^Button/);
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/^11 values changed/));
+    await waitFor(() => expect(counts()).toHaveTextContent(/^11 values changed/));
   });
 
   it('never leaves a scan hanging when Settings are opened during it', async () => {
@@ -271,7 +292,7 @@ describe('App', () => {
 
     const second = run();
     await heading('Button');
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('11 values changed. 0 still differ from code.'));
+    await waitFor(() => expect(counts()).toHaveTextContent('11 values changed. Primary, medium: 0 differ from code. Other variants: 1 differs.'));
     click(/All components/);
     expect(await screen.findByText(/^Using your code from/)).toBeInTheDocument();
     click('Settings');
@@ -303,7 +324,8 @@ describe('stepAfterSettings', () => {
     const ready = await demoState();
     expect(stepAfterSettings(initialState)).toBe(1);
     expect(stepAfterSettings({ ...ready, step: 4 })).toBe(4);
-    expect(stepAfterSettings({ ...ready, step: 1 })).toBe(2);
+    expect(stepAfterSettings({ ...ready, step: 1 })).toBe(3);
+    expect(stepAfterSettings({ ...ready, step: 1 }, 4)).toBe(4);
     const changed = ready.sources.map((s, i) => (i === 0 ? { ...s, state: { status: 'picked', rootLabel: 'x' } as const } : s));
     expect(stepAfterSettings({ ...ready, step: 4, sources: changed })).toBe(2);
   });

@@ -28,16 +28,19 @@ export interface AlertProps {
   title?: ReactNode;
   children?: ReactNode;
   action?: ReactNode;
+  /** False inside a region that is read already, so that it is not said twice. */
+  live?: boolean;
   className?: string;
 }
 
-export function Alert({ variant = 'info', title, children, action, className }: AlertProps): JSX.Element {
+export function Alert({ variant = 'info', title, children, action, live = true, className }: AlertProps): JSX.Element {
+  const role = variant === 'error' ? 'alert' : 'status';
   return (
-    <div role={variant === 'error' ? 'alert' : 'status'} className={cn(box({ variant }), className)}>
-      <Icon name={ICON[variant]} leading="body" className={cn('text-caption font-bold', accent({ variant }))} />
+    <div role={live ? role : undefined} className={cn(box({ variant }), className)}>
+      <Icon name={ICON[variant]} leading="body" className={accent({ variant })} />
       <div className="flex-1 min-w-0">
         {title && <div className={cn('text-body font-semibold', accent({ variant }))}>{title}</div>}
-        {children && <div className="text-caption leading-relaxed opacity-90">{children}</div>}
+        {children && <div className="text-caption leading-relaxed text-subtle">{children}</div>}
       </div>
       {action}
     </div>

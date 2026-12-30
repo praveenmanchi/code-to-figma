@@ -27,7 +27,8 @@ async function savedStore(): Promise<Map<string, unknown>> {
   await waitFor(() => expect(setupIn(store)?.mappings.length).toBeGreaterThan(0));
   await waitFor(() => expect(JSON.stringify(store.get('c2f.sources'))).toContain('acme-shop'));
   unmount();
-  return store;
+  // A copy: the closed plugin may still be saving, which must not reach the one that is opened next.
+  return new Map(store);
 }
 
 describe('opening the plugin again', () => {

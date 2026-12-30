@@ -3,8 +3,8 @@ import { useRef } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 
-const segment = cva('flex-1 inline-flex items-center justify-center gap-1.5 h-8 px-3 text-body whitespace-nowrap rounded-control-sm transition-colors', {
-  variants: { active: { true: 'bg-surface shadow-sm text-default font-medium', false: 'text-muted hover:text-default' } },
+const segment = cva('flex-1 inline-flex items-center justify-center gap-1.5 h-8 px-3 text-body whitespace-nowrap rounded-control-sm transition-[background-color,border-color,color] duration-(--dur-micro)', {
+  variants: { active: { true: 'bg-surface ring-1 ring-inset ring-(--c2f-rule-2) text-default font-medium', false: 'text-muted hover:text-default' } },
 });
 
 export interface SegmentOption<T extends string> {
@@ -56,7 +56,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
   };
 
   return (
-    <div role="radiogroup" aria-label={label} className={cn('inline-flex bg-subtle rounded-control p-0.5 gap-0.5', className)}>
+    <div role="radiogroup" aria-label={label} className={cn('inline-flex bg-subtle rounded-control border border-default p-0.5 gap-0.5', className)}>
       {options.map((o, i) => (
         <button
           key={o.value}

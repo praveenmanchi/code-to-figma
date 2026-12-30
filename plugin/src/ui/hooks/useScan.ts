@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { buildPlatformIndexAsync } from '../../core/indexer';
 import { detectPlatform } from '../../core/intake/detect';
 import { nextSourceId } from '../../core/mapping';
-import type { CodeSourceInfo, ParseIssue, Platform, PlatformIndex, SourceFile, SourceId } from '../../shared/types';
+import type { CodeSourceInfo, Platform, PlatformIndex, SourceFile, SourceId } from '../../shared/types';
 import { useApp } from '../state/AppContext';
 import { folderOf } from '../state/reducer';
 import type { CodeSource, PickedFiles, SourceReader, SourceState } from '../state/reducer';
@@ -29,16 +29,15 @@ export interface ScanApi {
   removeSource(sourceId: SourceId): void;
 }
 
-function mismatchIssue(platform: Platform, files: readonly SourceFile[], rootLabel: string): ParseIssue[] {
+/** The platform the files are for, when it is not the one the folder was added as. */
+function otherPlatform(platform: Platform, files: readonly SourceFile[]): Platform | undefined {
   const detected = detectPlatform(files);
-  if (!detected || detected === platform) return [];
-  return [{ file: rootLabel, message: `This folder looks like ${PLATFORM_LABEL[detected]} code, not ${PLATFORM_LABEL[platform]}.`, severity: 'warning' }];
+  return detected && detected !== platform ? detected : undefined;
 }
 
 async function indexOf(platform: Platform, { files, rootLabel }: PickedFiles, report: (state: SourceState) => void): Promise<PlatformIndex> {
   if (files.length === 0) throw new Error('No supported source files found (Swift, Android XML, TSX/JSX, CSS/SCSS, Tailwind config).');
-  const index = await buildPlatformIndexAsync(platform, files, rootLabel, (p) => report({ status: 'scanning', rootLabel, done: p.done, total: p.total }));
-  return { ...index, issues: [...mismatchIssue(platform, files, rootLabel), ...index.issues] };
+  return buildPlatformIndexAsync(platform, files, rootLabel, (p) => report({ status: 'scanning', rootLabel, done: p.done, total: p.total }));
 }
 
 /** "Web 2" for web-2; the plain platform name for the first one. */
@@ -108,7 +107,8 @@ export function useScan(): ScanApi {
     try {
       const picked = await read();
       const index = await indexOf(platform, picked, report);
-      report({ status: 'ready', index, ...(platform === 'web' ? { files: picked.files } : {}) });
+      const looksLike = otherPlatform(platform, picked.files);
+      report({ status: 'ready', index, ...(platform === 'web' ? { files: picked.files } : {}), ...(looksLike ? { looksLike } : {}) });
       return true;
     } catch (e: unknown) {
       report({ status: 'error', message: message(e) });

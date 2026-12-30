@@ -1,5 +1,5 @@
 // The drawings of one mode: Figma with the edits applied, and the code (pure).
-import { toVariableValue, valuesEqual } from '../../../core/recommend/fields';
+import { formatSpecValue, toVariableValue, valuesEqual } from '../../../core/recommend/fields';
 import { contentSize, sizeOf, specBox } from '../../lib/specRender';
 import type { FigmaSpecProp, SpecField, SpecProp, SpecState } from '../../../shared/spec';
 import type { ViewInput, Column } from './rows';
@@ -120,6 +120,14 @@ function notInCode(column: Column, state: SpecState): string[] {
   });
 }
 
+/** A value of the code variant that is drawn, next to a Figma variant it is not compared with. */
+function defaultItem({ code }: Column, field: SpecField, label: string, state: SpecState): SpecItem | undefined {
+  const value = (code.get(`${field}|${state}`) ?? code.get(`${field}|default`))?.value;
+  if (!value) return undefined;
+  const text = formatSpecValue(value, field);
+  return { label, text, ...(value.type === 'color' ? { swatch: text } : {}), differs: false };
+}
+
 export function previews(column: Column, index: number, rows: readonly VariableRow[], option: VariantOption, input: ViewInput): Pick<ModeColumn, 'figma' | 'code' | 'notInCode'> {
   const { state } = option;
   const measured = [...column.figma.values()];
@@ -127,6 +135,9 @@ export function previews(column: Column, index: number, rows: readonly VariableR
     const row = rows.find((r) => r.field === field && r.state === state) ?? rows.find((r) => r.field === field && r.state === 'default');
     const cell: VariableCell | undefined = row?.cells[index];
     // A variable that no layer uses is not part of what Figma shows.
+    // The default is drawn for a variant the code lacks, so its values are named too, without a verdict.
+    const drawn = side === 'code' && column.missing.length > 0 && !cell?.code ? defaultItem(column, field, name, state) : undefined;
+    if (drawn) return [drawn];
     const value = side === 'code' ? cell?.code : row && column.figma.has(row.key) ? cell?.shown : undefined;
     return cell && value ? [{ label: name, text: value.text, ...(value.swatch ? { swatch: value.swatch } : {}), differs: cell.status === 'differs' }] : [];
   });

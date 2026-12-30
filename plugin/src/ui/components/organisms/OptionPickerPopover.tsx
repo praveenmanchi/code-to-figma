@@ -3,13 +3,14 @@ import { cva } from 'class-variance-authority';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { useAnchoredPlace, useOutsideClick } from '../../hooks/usePopover';
+import { cn } from '../../lib/cn';
+import { useAnchoredPlace, useEscape, useOutsideClick } from '../../hooks/usePopover';
 import { Input, LineIcon } from '../atoms';
-import { MAX_VISIBLE, nextOption, searchOptions } from './pickerModel';
+import { cutNote, MAX_VISIBLE, nextOption, searchOptions } from './pickerModel';
 import type { PickerHits, PickerOption } from './pickerModel';
 
 const optionStyle = cva('flex items-start gap-2 px-2 py-1.5 rounded-control-sm cursor-pointer text-default', {
-  variants: { active: { true: 'bg-subtle', false: '' } },
+  variants: { active: { true: 'bg-header', false: '' } },
 });
 
 export interface OptionPickerPopoverProps {
@@ -47,6 +48,7 @@ function Options({ id, label, hits, active, selectedId, onHover, onPick }: Optio
           ref={i === active ? activeRef : undefined}
           role="option"
           aria-selected={o.id === selectedId}
+          data-active={i === active ? '' : undefined}
           onMouseMove={() => { if (i !== active) onHover(i); }}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => onPick(o.id)}
@@ -66,9 +68,14 @@ function Options({ id, label, hits, active, selectedId, onHover, onPick }: Optio
 
 /** Below the list: why it is empty, or that it is cut. */
 function Notes({ hits, emptyText }: { hits: PickerHits; emptyText: string }) {
-  if (hits.shown.length === 0) return <div role="status" className="text-body text-muted px-1 pb-1">{emptyText}</div>;
-  if (hits.total <= MAX_VISIBLE) return null;
-  return <div className="text-caption text-muted px-1">Showing {MAX_VISIBLE} of {hits.total}. Type to narrow the list.</div>;
+  const cut = hits.total > MAX_VISIBLE;
+  // Always there, so that a change of its text is announced. Without text it takes no room, not even the gap.
+  return (
+    <div role="status" className={cn('px-1', cut ? 'text-caption text-muted' : 'text-body text-muted', hits.shown.length > 0 && !cut && '-mt-2')}>
+      {hits.shown.length === 0 && <span className="block pb-1">{emptyText}</span>}
+      {cut && cutNote(hits.total)}
+    </div>
+  );
 }
 
 export function OptionPickerPopover({ label, anchor, options, selectedId, emptyText, onPick, onClose }: OptionPickerPopoverProps): JSX.Element | null {
@@ -80,6 +87,7 @@ export function OptionPickerPopover({ label, anchor, options, selectedId, emptyT
   const place = useAnchoredPlace(anchor);
   const placed = Boolean(place);
   useOutsideClick(panel, anchor, () => onClose(false));
+  useEscape(() => onClose(true));
   useEffect(() => { if (placed) input.current?.focus({ preventScroll: true }); }, [placed]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>): void => {
@@ -91,31 +99,33 @@ export function OptionPickerPopover({ label, anchor, options, selectedId, emptyT
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (hits.shown[active]) onPick(hits.shown[active].id);
-    } else if (e.key === 'Escape' || e.key === 'Tab') {
+    } else if (e.key === 'Tab') {
       // Tab continues from the trigger, which gets focus back before the browser moves on.
-      if (e.key === 'Escape') e.preventDefault();
       onClose(true);
     }
   };
 
   if (!place) return null;
+  // Outside the screen in the page, so it takes the look of the screen along.
   return createPortal(
-    <div ref={panel} role="dialog" aria-label={label} onKeyDown={onKeyDown} style={place} className="fixed z-20 flex flex-col gap-2 p-2 rounded-control border border-default bg-surface text-default shadow-lg">
-      <Input
-        ref={input}
-        role="combobox"
-        aria-label={`Search: ${label}`}
-        aria-expanded
-        aria-controls={listId}
-        aria-autocomplete="list"
-        aria-activedescendant={hits.shown.length > 0 ? `${listId}-${active}` : undefined}
-        placeholder="Search…"
-        value={query}
-        onChange={(e) => { setQuery(e.target.value); setActive(0); }}
-        className="w-full shrink-0"
-      />
-      <Options id={listId} label={label} hits={hits} active={active} selectedId={selectedId} onHover={setActive} onPick={onPick} />
-      <Notes hits={hits} emptyText={options.length === 0 ? emptyText : 'Nothing matches. Try another search.'} />
+    <div className="contents" data-theme={anchor.current?.closest<HTMLElement>('[data-theme]')?.dataset.theme}>
+      <div ref={panel} role="dialog" aria-label={label} onKeyDown={onKeyDown} style={place} className="fixed z-20 flex flex-col gap-2 p-2 rounded-control border border-strong bg-surface text-default">
+        <Input
+          ref={input}
+          role="combobox"
+          aria-label={`Search: ${label}`}
+          aria-expanded
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={hits.shown.length > 0 ? `${listId}-${active}` : undefined}
+          placeholder="Search…"
+          value={query}
+          onChange={(e) => { setQuery(e.target.value); setActive(0); }}
+          className="w-full shrink-0"
+        />
+        <Options id={listId} label={label} hits={hits} active={active} selectedId={selectedId} onHover={setActive} onPick={onPick} />
+        <Notes hits={hits} emptyText={options.length === 0 ? emptyText : 'Nothing matches. Try another search.'} />
+      </div>
     </div>,
     document.body,
   );

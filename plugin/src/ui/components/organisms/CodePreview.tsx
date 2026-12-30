@@ -23,7 +23,7 @@ export function CodePreview({ picture, ...drawing }: CodePreviewProps): JSX.Elem
     ? { backgroundColor: outline, maskImage: image, maskSize: size, maskRepeat: 'no-repeat', WebkitMaskImage: image, WebkitMaskSize: size, WebkitMaskRepeat: 'no-repeat' }
     : { backgroundImage: image, backgroundSize: size, backgroundRepeat: 'no-repeat' };
   return (
-    <span aria-hidden="true" data-picture={part} className="relative inline-flex shrink-0" style={{ width: width * scale, height: height * scale }}>
+    <span aria-hidden="true" data-picture={part} className="relative inline-flex shrink-0 forced-color-adjust-none" style={{ width: width * scale, height: height * scale }}>
       <span className="absolute" style={{ ...style, left: area.left * scale, top: area.top * scale, width: area.width * scale, height: area.height * scale }} />
     </span>
   );

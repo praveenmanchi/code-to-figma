@@ -1,4 +1,5 @@
 import type { Preview } from '@storybook/react';
+import '../src/ui/styles/fonts.css';
 import '../src/ui/index.css';
 
 const preview: Preview = {
@@ -7,8 +8,8 @@ const preview: Preview = {
     backgrounds: {
       default: 'canvas',
       values: [
-        { name: 'canvas', value: '#fafafa' },
-        { name: 'surface', value: '#ffffff' },
+        { name: 'canvas', value: 'oklch(17% 0.008 250)' },
+        { name: 'surface', value: 'oklch(21% 0.009 250)' },
       ],
     },
     controls: { expanded: true },

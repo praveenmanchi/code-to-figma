@@ -100,6 +100,42 @@ describe('OptionPicker', () => {
     expect(onPick).not.toHaveBeenCalled();
   });
 
+  it('closes on Escape when the focus has left the search field', async () => {
+    const { user, trigger } = setup();
+    await user.click(trigger);
+    screen.getByRole('combobox').blur();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(trigger).toHaveFocus();
+  });
+
+  it('marks the row that Enter picks apart from the one in use', async () => {
+    const { user, trigger } = setup({ value: { id: 'c', label: 'Chip' } });
+    await user.click(trigger);
+    await user.keyboard('{ArrowUp}');
+    const active = screen.getAllByRole('option').filter((o) => o.hasAttribute('data-active'));
+    expect(active.map((o) => o.id)).toEqual([screen.getByRole('combobox').getAttribute('aria-activedescendant')]);
+    expect(active[0]).toHaveAttribute('aria-selected', 'false');
+    expect(active[0].querySelector('svg')).toBeNull();
+    expect(screen.getByRole('option', { selected: true }).querySelector('svg')).not.toBeNull();
+  });
+
+  it('keeps the start and the end of a long file name in view', () => {
+    setup({ value: { id: 'a', label: 'AcmeTextField.swift', mono: true, title: 'ui/AcmeTextField.swift' } });
+    expect(screen.getByText('AcmeTextFie')).toHaveClass('truncate');
+    expect(screen.getByText('ld.swift')).toHaveClass('shrink-0');
+    expect(screen.getByRole('button', { name: /^Web component/ })).toHaveAttribute('title', 'ui/AcmeTextField.swift');
+    expect(screen.getByRole('button', { name: 'Web component: AcmeTextField.swift' })).toBeInTheDocument();
+  });
+
+  it('announces that nothing matches in a region that was there before', async () => {
+    const { user, trigger } = setup();
+    await user.click(trigger);
+    const region = screen.getByRole('status');
+    await user.keyboard('zzz');
+    expect(region).toHaveTextContent('Nothing matches. Try another search.');
+  });
+
   it('closes on a click elsewhere', async () => {
     const { user, trigger } = setup();
     await user.click(trigger);
@@ -124,6 +160,14 @@ describe('OptionPicker', () => {
     await user.click(trigger);
     await user.keyboard('zzz{Enter}');
     expect(screen.getByText(/Nothing matches/)).toBeInTheDocument();
+  });
+
+  it('has less space at the sides only where it is asked for', () => {
+    const plain = setup();
+    expect(plain.trigger).toHaveClass('px-3');
+    expect(plain.trigger.className).not.toMatch(/max-lg:px-/);
+    cleanup();
+    expect(setup({ dense: true }).trigger).toHaveClass('px-3', 'sm:max-lg:px-1.5');
   });
 
   it('explains an empty and a long list', async () => {

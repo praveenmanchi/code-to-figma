@@ -23,9 +23,11 @@ const options = () => within(screen.getByRole('listbox')).getAllByRole('option')
 const search = () => screen.getByRole('combobox', { name: 'Search colors' });
 
 describe('VariablePicker', () => {
-  it('starts on the closest variable and does not list it twice', () => {
+  it('starts on the closest variable, does not list it twice, and says which one is in use', () => {
     setup();
-    expect(options().map((o) => o.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false']);
+    expect(options()).toHaveLength(3);
+    expect(search()).toHaveAttribute('aria-activedescendant', options()[0].id);
+    expect(options().map((o) => o.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false']);
     expect(screen.getByText('Exact match')).toBeInTheDocument();
     expect(search()).toHaveFocus();
   });
@@ -35,18 +37,19 @@ describe('VariablePicker', () => {
     fireEvent.keyDown(search(), { key: 'Enter' });
     expect(onPick).toHaveBeenCalledWith('blue/500');
   });
-  it('searches by name and value, and picks with a click and the button or a double click', () => {
+  it('searches by name and value, and picks with one click', () => {
     const { onPick } = setup();
     fireEvent.change(search(), { target: { value: 'green' } });
     fireEvent.click(options()[0]);
-    fireEvent.click(screen.getByRole('button', { name: 'Use green/600' }));
-    expect(onPick).toHaveBeenLastCalledWith('green/600');
+    expect(onPick.mock.calls).toEqual([['green/600']]);
     fireEvent.change(search(), { target: { value: '0066' } });
-    fireEvent.doubleClick(options()[0]);
+    fireEvent.keyDown(search(), { key: 'Enter' });
     expect(onPick).toHaveBeenLastCalledWith('blue/500');
+    expect(screen.queryByRole('button', { name: /^Use/ })).toBeNull();
     fireEvent.change(search(), { target: { value: 'zzz' } });
-    expect(screen.getByText('Nothing matches. Try another search.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Use variable' })).toBeDisabled();
+    fireEvent.keyDown(search(), { key: 'Enter' });
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
+    expect(onPick).toHaveBeenCalledTimes(2);
   });
   it('closes on Escape, on Close and on a click elsewhere', () => {
     const { onClose, onSettings } = setup();

@@ -4,7 +4,7 @@ import type { BadgeTone } from '../atoms';
 import { Dialog } from '../molecules';
 
 const STEPS: readonly (readonly [string, string])[] = [
-  ['Settings', 'Add one folder for each version of your code, and the Figma files with your components and variables. Each folder becomes one Figma mode.'],
+  ['Settings', 'Add one folder for each version of your code, and the Figma files with your components and variables. Each folder can be matched to a Figma mode.'],
   ['Components', 'Scan the code, check which file was picked for each folder, and open a component.'],
   ['Variables', 'Compare every value with the code. Point a mode at another library variable, or type a value.'],
   ['Update', 'Choose a Figma branch. Only variables change, never your code. A report can be added too.'],

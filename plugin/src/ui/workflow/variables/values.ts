@@ -45,6 +45,11 @@ export function codeToVariable(value: SpecValue, field: SpecField): VariableValu
   return { type: 'number', value: toPx({ value: value.value, unit: value.unit }) };
 }
 
+/** What the variable of a slot stores. */
+export function slotType(slot: VariableSlot, catalog: VariableCatalog): VariableType | undefined {
+  return slot.kind === 'new' ? slot.resolvedType : findVariable(catalog, slot.variableId)?.resolvedType;
+}
+
 /** Variable whose type and spelling a slot follows. */
 function modelOf(catalog: VariableCatalog, slot: VariableSlot): VariableInfo | undefined {
   if (slot.kind === 'existing') return findVariable(catalog, slot.variableId);

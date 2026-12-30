@@ -14,7 +14,7 @@ function changedColumns(before: VariablesView, after: VariablesView): ChangedCol
     if (sameBox(old, column.figma.box)) return [];
     const drawn = (state: string): boolean => state === 'default' || state === after.variant.state;
     const noLayer = after.rows.filter((r) => drawn(r.state) && r.cells[i].edited && hasNoLayer(r.slot)).map((r) => r.label);
-    return [{ id: column.id, modeName: column.modeName, before: old, after: column.figma.box, code: column.code.box, differs: column.differs, noLayer, notInCode: column.notInCode, missingVariant: column.missingVariant, ...(column.run ? { run: column.run } : {}) }];
+    return [{ id: column.id, modeName: column.modeName, before: old, after: column.figma.box, code: column.code.box, differs: column.differs, noLayer, notInCode: column.notInCode, missingVariant: column.missingVariant, ...(column.otherNames ? { otherNames: column.otherNames } : {}), ...(column.run ? { run: column.run } : {}) }];
   });
 }
 

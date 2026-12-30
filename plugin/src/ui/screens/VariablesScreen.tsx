@@ -1,18 +1,21 @@
-import { useMemo, useState } from 'react';
-import type { ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { cn } from '../lib/cn';
-import { plural } from '../lib/diffFormat';
-import { Alert, Badge, Button, Card, CodePreview, FooterBar, LineIcon, PageTitle, Screen, SegmentedControl, Spinner, Text } from '../components';
+import { focusScreenTitle } from '../lib/screenTitle';
+import { Alert, BackLink, Badge, Button, Card, CodePreview, PageTitle, Screen, SegmentedControl, Spinner, Text } from '../components';
 import { fitScale } from '../components/organisms/SpecPreview';
 import { realBox, usePictures } from '../render/pictures';
 import type { RenderState } from '../render/pictures';
 import { useViewSize } from '../hooks/useViewSize';
 import { componentMatrix } from '../workflow/matrix';
 import type { MappingBuilderApi, MappingView, ModeColumn, VariablesApi, VariablesView } from '../workflow/types';
+import { keptCells } from '../workflow/variables/coverage';
+import { cellId } from '../workflow/variables/pending';
 import { columnStatus } from './columnStatus';
 import { InventoryCard } from './InventoryCard';
 import { CoverageCard } from './MatrixCard';
 import { MasterPicker, PreviewCard } from './PreviewCard';
+import { VariablesFooter } from './VariablesFooter';
 import { VariableStack, VariableTable } from './VariableLists';
 
 export interface VariablesScreenProps {
@@ -30,17 +33,17 @@ const THUMB = { width: 64, height: 32 };
 function ModeCards({ columns, active, thumbnails, onChange }: { columns: readonly ModeColumn[]; active: string; thumbnails: boolean; onChange: (id: string) => void }) {
   const picture = usePictures();
   return (
-    <div role="group" aria-label="Mode to preview" className="flex gap-3">
+    <div role="group" aria-label="Mode to preview" className="shrink-0 flex gap-px overflow-hidden rounded-card border border-default bg-track">
       {columns.map((c) => (
         <button
           key={c.id} type="button" aria-pressed={c.id === active} onClick={() => onChange(c.id)}
-          className={cn('flex-1 min-w-0 min-h-16 flex items-center justify-between gap-2 p-3 rounded-card border bg-surface text-left hover:border-hover', c.id === active ? 'border-focus' : 'border-default')}
+          className={cn('relative flex-1 min-w-0 min-h-16 flex items-center justify-between gap-2 px-4 py-3 text-left focus-visible:-outline-offset-2', c.id === active ? "bg-header before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-brand before:content-['']" : 'bg-surface hover:bg-header')}
         >
           <span className="min-w-0 flex flex-col">
             <Text weight="medium" truncate>{c.modeName}</Text>
             <Text variant="caption" tone={columnStatus(c, picture(c)).tone}>{columnStatus(c, picture(c)).short}</Text>
           </span>
-          {thumbnails && <CodePreview box={c.code.box} scale={fitScale([realBox(c.code.box, picture(c))], 1, THUMB)} picture={picture(c)} />}
+          {thumbnails && <span className="flex shrink-0 items-center justify-center p-2 rounded-control bg-stage"><CodePreview box={c.code.box} scale={fitScale([realBox(c.code.box, picture(c))], 1, THUMB)} picture={picture(c)} /></span>}
         </button>
       ))}
     </div>
@@ -61,18 +64,26 @@ function LeftOut({ mapping, onSettings }: { mapping: MappingView; onSettings: ()
 /** The number of differences; "!" when all values match and the component still does not. */
 function TabBadge({ column, picture }: { column: ModeColumn; picture: RenderState | undefined }) {
   const { tone, short } = columnStatus(column, picture);
+  if (column.differs === 0 && column.missingVariant.length > 0) return <Badge>0<span className="sr-only"> differences. {short}</span></Badge>;
   if (column.differs === 0 && tone === 'warning') return <Badge tone="amber"><span aria-hidden="true">!</span><span className="sr-only">{short}</span></Badge>;
   return <Badge tone={column.differs > 0 ? 'amber' : 'green'}>{column.differs}<span className="sr-only"> differences</span></Badge>;
 }
 
-interface LoadedProps extends VariablesScreenProps {
+interface BodyProps extends VariablesScreenProps {
   mapping: MappingView;
+  variantRef: RefObject<HTMLLabelElement>;
+  /** Goes up when another variant is opened to see its differences. */
+  jumps: number;
+}
+
+interface LoadedProps extends BodyProps {
   view: VariablesView;
 }
 
-function Loaded({ api, builder, mapping, view, onSettings }: LoadedProps) {
+function Loaded({ api, builder, mapping, view, variantRef, jumps, onSettings }: LoadedProps) {
   const size = useViewSize();
   const [activeId, setActiveId] = useState<string>();
+  const [seenJumps, setSeenJumps] = useState(jumps);
   const { columns } = view;
   const active = columns.find((c) => c.id === activeId) ?? columns.find((c) => c.differs > 0) ?? columns[0];
   const picture = usePictures();
@@ -81,14 +92,19 @@ function Loaded({ api, builder, mapping, view, onSettings }: LoadedProps) {
   const pick = (id: string): void => setActiveId(id);
   // Keeps the shown mode while its differences are being fixed.
   if (activeId === undefined) setActiveId(active.id);
+  // Another variant was opened for its differences: a mode without any would not show them.
+  if (jumps !== seenJumps) {
+    setSeenJumps(jumps);
+    if (active.differs === 0) setActiveId(undefined);
+  }
   return (
     <>
       {size === 'S'
         ? <SegmentedControl label="Mode" value={active.id} onChange={pick} options={tabs} className="flex overflow-x-auto shrink-0" />
         : <ModeCards columns={columns} active={active.id} thumbnails={size === 'L'} onChange={pick} />}
-      <PreviewCard api={api} builder={builder} mapping={mapping} view={view} column={active} size={size} />
+      <PreviewCard api={api} builder={builder} mapping={mapping} view={view} column={active} size={size} variantRef={variantRef} />
       {size === 'S' ? <VariableStack api={api} view={view} column={active} onSettings={onSettings} /> : <VariableTable api={api} view={view} onSettings={onSettings} />}
-      {inventory && <InventoryCard inventory={inventory} columns={columns} small={size === 'S'} />}
+      {inventory && <InventoryCard inventory={inventory} columns={columns} small={size === 'S'} changed={view.counts.changed > 0} />}
     </>
   );
 }
@@ -97,7 +113,7 @@ function Message({ children }: { children: ReactNode }) {
   return <Card className="p-8"><div className="flex flex-col items-center gap-3 text-center">{children}</div></Card>;
 }
 
-function Body(props: VariablesScreenProps & { mapping: MappingView }) {
+function Body(props: BodyProps) {
   const { api, builder, mapping, onSettings } = props;
   const { view } = api;
   if (view.status === 'ready') return <Loaded key={mapping.mapping.id} {...props} view={view.value} />;
@@ -115,16 +131,21 @@ function Body(props: VariablesScreenProps & { mapping: MappingView }) {
   return <Message><Text weight="medium">Nothing to compare yet</Text><Text tone="subtle">{mapping.issues.map((i) => i.message).join(' ') || 'Choose a file for at least one folder.'}</Text><Button onClick={onSettings}>Open settings</Button></Message>;
 }
 
-function Footer({ api, onUpdate, small }: { api: VariablesApi; onUpdate: () => void; small: boolean }) {
-  if (api.view.status !== 'ready') return null;
-  const { changed, differs } = api.view.value.counts;
-  const text = small ? `All modes: ${plural(changed, 'value')} changed, ${differs} still ${differs === 1 ? 'differs' : 'differ'} from code.` : `${plural(changed, 'value')} changed. ${differs} still ${differs === 1 ? 'differs' : 'differ'} from code.`;
-  return (
-    <FooterBar message={<span role="status">{text}</span>}>
-      <Button disabled={changed === 0} onClick={api.discard}>Discard</Button>
-      <Button variant="primary" disabled={changed === 0} onClick={onUpdate}>Update variables</Button>
-    </FooterBar>
-  );
+type FocusTarget = 'undo' | 'update' | 'variant';
+
+/** The button that was pressed can be gone or disabled afterwards, so the focus goes to what comes next, else to the title. */
+function useFocusNext() {
+  const undo = useRef<HTMLButtonElement>(null);
+  const update = useRef<HTMLButtonElement>(null);
+  const variant = useRef<HTMLLabelElement>(null);
+  const [next, setNext] = useState<{ readonly to: FocusTarget }>();
+  useEffect(() => {
+    if (!next) return;
+    const target = { undo: undo.current, update: update.current, variant: variant.current?.querySelector('select') }[next.to];
+    if (target && !target.disabled) target.focus();
+    else focusScreenTitle();
+  }, [next]);
+  return { undo, update, variant, focus: (to: FocusTarget): void => setNext({ to }) };
 }
 
 export function VariablesScreen(props: VariablesScreenProps): JSX.Element {
@@ -132,18 +153,29 @@ export function VariablesScreen(props: VariablesScreenProps): JSX.Element {
   const matrix = useMemo(() => componentMatrix(builder.mappings, builder.sources, builder.figmaComponents), [builder.mappings, builder.sources, builder.figmaComponents]);
   const { mapping, view } = api;
   const small = useViewSize() === 'S';
-  const matchable = view.status === 'ready' && view.value.rows.some((r) => !r.problem && r.cells.some((c) => c.status === 'differs' && !c.problem));
+  const kept = keptCells(api.coverage() ?? { needs: {} });
+  // What is right for another variant is left alone, so it is nothing to match either.
+  const matchable = view.status === 'ready' && view.value.rows.some((r) => !r.problem && r.cells.some((c) => c.status === 'differs' && !c.problem && !kept.has(cellId(c))));
+  const { undo, update, variant, focus } = useFocusNext();
+  const [jumps, setJumps] = useState(0);
+  const footer = (
+    <VariablesFooter
+      api={api} undoRef={undo} updateRef={update} onUpdate={onUpdate}
+      onDiscard={() => { api.discard(); focus('undo'); }} onUndo={() => { api.undo(); focus('update'); }}
+      onVariant={(id) => { api.setVariant(id); setJumps((n) => n + 1); focus('variant'); }}
+    />
+  );
   return (
-    <Screen footer={<Footer api={api} onUpdate={onUpdate} small={small} />}>
+    <Screen footer={footer}>
       <div className="flex flex-col gap-2">
-        <button type="button" onClick={onBack} className="self-start flex items-center gap-1.5 text-body text-subtle hover:text-default"><LineIcon name="arrow-right" className="rotate-180" />All components</button>
+        <BackLink onClick={onBack}>All components</BackLink>
         <PageTitle
           title={mapping?.mapping.name ?? 'Component'}
           subtitle={small ? 'Pick a mode, then choose a variable for each value.' : 'Choose a variable from your Figma libraries for each mode. Values that differ from code are marked.'}
           action={(
             <span className="flex gap-2">
               {onReport && <Button disabled={view.status !== 'ready'} onClick={onReport}>Create report</Button>}
-              <Button disabled={!matchable} onClick={api.matchAll}>Match all to code</Button>
+              <Button disabled={!matchable} onClick={() => { api.matchAll(); focus('update'); }}>Match all to code</Button>
             </span>
           )}
         />
@@ -151,7 +183,7 @@ export function VariablesScreen(props: VariablesScreenProps): JSX.Element {
       {mapping ? (
         <>
           <LeftOut mapping={mapping} onSettings={onSettings} />
-          <Body {...props} mapping={mapping} />
+          <Body {...props} mapping={mapping} variantRef={variant} jumps={jumps} />
           <CoverageCard matrix={matrix} mapping={mapping} />
         </>
       ) : <Message><Text tone="subtle">This component is no longer in the scanned code.</Text><Button onClick={onBack}>All components</Button></Message>}

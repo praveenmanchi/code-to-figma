@@ -1,10 +1,17 @@
 export { Alert } from './Alert';
 export type { AlertProps, AlertVariant } from './Alert';
+export { BackLink } from './BackLink';
 export { Card, CardHeader, CardNote } from './Card';
 export type { CardHeaderProps, CardNoteProps, CardProps } from './Card';
 export { Dialog } from './Dialog';
 export type { DialogProps } from './Dialog';
-export { FooterBar, PageTitle, Screen } from './Page';
+export { Disclosure } from './Disclosure';
+export type { DisclosureProps } from './Disclosure';
+export { EndText } from './EndText';
+export type { EndTextProps } from './EndText';
+export { MiddleText } from './MiddleText';
+export type { MiddleTextProps } from './MiddleText';
+export { FooterBar, PageTitle, Screen, ScreenTitle } from './Page';
 export type { FooterBarProps, PageTitleProps, ScreenProps } from './Page';
 export { SegmentedControl } from './SegmentedControl';
 export type { SegmentOption, SegmentedControlProps } from './SegmentedControl';

@@ -6,8 +6,8 @@ import { isColorField } from '../lib/diffFormat';
 import { editText } from '../workflow/variables/values';
 import type { VariableCell, VariableRow, VariablesApi } from '../workflow/types';
 
-const trigger = cva('w-full h-9 px-3 max-lg:px-2 flex items-center gap-2 max-lg:gap-1 rounded-control border bg-surface text-left hover:border-hover disabled:bg-subtle disabled:cursor-not-allowed', {
-  variants: { look: { normal: 'border-default', differs: 'border-differs', edited: 'border-edited' } },
+const trigger = cva('w-full h-9 px-3 max-lg:px-2 flex items-center gap-2 max-lg:gap-1 rounded-control border bg-subtle text-left hover:border-hover disabled:opacity-55 disabled:cursor-not-allowed', {
+  variants: { look: { normal: 'border-field', differs: 'border-differs', edited: 'border-edited' } },
 });
 
 export interface VariableCellButtonProps {
@@ -53,6 +53,7 @@ export function VariableCellButton({ api, row, cell, modeName, onSettings, descr
             if (ok) close(true);
             return ok;
           }}
+          reset={cell.edited ? { label: `Back to ${cell.before?.name ?? cell.before?.text ?? 'not set'}`, onReset: () => { api.resetValue(cell); close(true); } } : undefined}
           onSettings={onSettings} onClose={close}
         />
       )}

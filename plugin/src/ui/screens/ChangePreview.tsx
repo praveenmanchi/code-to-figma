@@ -8,16 +8,18 @@ import type { MatchStatus } from '../lib/matchStatus';
 import type { SpecBox } from '../lib/specRender';
 import { realBox, usePictures } from '../render/pictures';
 import type { RenderState } from '../render/pictures';
-import { missingVariantText, RUNNING } from './columnStatus';
+import { missingShort, missingVariantText } from '../workflow/variables/missingText';
+import { RUNNING } from './columnStatus';
 import { PictureNotes } from './PictureNotes';
 import type { ChangedColumn, ChangePreview, VariableEdit } from '../workflow/types';
 import { hasNoLayer } from '../workflow/variables/layerValue';
 
 const SPACE: Record<ViewSize, { readonly width: number; readonly height: number }> = { L: { width: 150, height: 64 }, M: { width: 150, height: 64 }, S: { width: 76, height: 48 } };
 
-function status({ differs, noLayer, after, code, notInCode }: ChangedColumn, picture: RenderState | undefined): Pick<MatchStatus, 'tone' | 'text'> {
+function status({ differs, noLayer, after, code, notInCode, missingVariant, otherNames }: ChangedColumn, picture: RenderState | undefined): Pick<MatchStatus, 'tone' | 'text'> {
   if (differs > 0) return { tone: 'warning', text: `${plural(differs, 'difference')} left` };
   if (noLayer.length > 0) return { tone: 'warning', text: 'Not all of it has a Figma layer' };
+  if (missingVariant.length > 0) return { tone: 'subtle', text: missingShort(missingVariant, otherNames) };
   return picture?.status === 'loading' ? RUNNING : matchStatus({ figma: after, code, notInCode, measured: picture?.status === 'ready' }, 'after');
 }
 
@@ -33,12 +35,12 @@ function ModeRow({ column, scale, picture }: { column: ChangedColumn; scale: num
       <span className="flex gap-2">
         {sides.map(([name, box, real]) => (
           <span key={name} className="flex-1 min-w-0 flex flex-col items-center gap-1">
-            <span className="w-full flex-1 min-h-20 flex items-center justify-center p-2 rounded-control bg-subtle overflow-hidden"><CodePreview box={box} scale={scale} picture={real} /></span>
+            <span className="w-full flex-1 min-h-20 flex items-center justify-center p-2 rounded-control bg-stage overflow-hidden"><CodePreview box={box} scale={scale} picture={real} /></span>
             <Text variant="caption" tone="subtle">{name}</Text>
           </span>
         ))}
       </span>
-      {column.missingVariant.length > 0 && <Text variant="caption" tone="subtle">{missingVariantText(column.modeName, column.missingVariant)}</Text>}
+      {column.missingVariant.length > 0 && <Text variant="caption" tone="subtle">{missingVariantText(column.modeName, column.missingVariant, column.otherNames)}</Text>}
       {column.notInCode.length > 0 && <Text variant="caption" tone="subtle">Not found in the code: {column.notInCode.join(', ')}</Text>}
     </li>
   );
@@ -56,7 +58,7 @@ export interface ChangePreviewListProps {
 export function NoLayerNote({ edits }: { edits: readonly VariableEdit[] }): JSX.Element | null {
   const names = [...new Set(edits.filter((e) => hasNoLayer(e.slot)).map((e) => e.slot.name))];
   if (names.length === 0) return null;
-  return <Text as="p" variant="caption" tone="warning" className="break-words">No Figma layer uses {names.join(', ')} yet. The {names.length === 1 ? 'variable is' : 'variables are'} updated, but the component does not change until a layer uses {names.length === 1 ? 'it' : 'them'}.</Text>;
+  return <Text as="p" variant="caption" tone="subtle" className="break-words">No Figma layer uses {names.join(', ')} yet. The {names.length === 1 ? 'variable is' : 'variables are'} updated, but the component does not change until a layer uses {names.length === 1 ? 'it' : 'them'}.</Text>;
 }
 
 export function ChangePreviewList({ previews, size, chosen, onChoose }: ChangePreviewListProps): JSX.Element {

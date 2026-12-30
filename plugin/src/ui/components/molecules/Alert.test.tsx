@@ -17,6 +17,12 @@ describe('Alert', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it.each(['info', 'error'] as const)('says nothing by itself inside a region that is read already: %s', (variant) => {
+    render(<div role="status"><Alert variant={variant} live={false}>Body</Alert></div>);
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('defaults to info', () => {
     render(<Alert>Body</Alert>);
     expect(screen.getByRole('status')).toHaveClass('bg-brand-subtle', 'border-info');
@@ -28,12 +34,12 @@ describe('Alert', () => {
     expect(screen.getByText('Failed')).toHaveClass('text-body', 'font-semibold');
   });
 
-  it('warning uses the amber accent for icon and title, not the danger colour', () => {
+  it('warning uses the warning colour for icon and title, not the danger colour', () => {
     render(<Alert variant="warning" title="Heads up">Body</Alert>);
     const el = screen.getByRole('status');
     expect(el).toHaveClass('bg-warning-subtle', 'border-warning', 'text-warning-strong');
     expect(screen.getByText('Heads up')).toHaveClass('text-warning');
-    expect(screen.getByText('!')).toHaveClass('text-warning', 'leading-body');
+    expect(el.querySelector('[data-icon="warning"]')?.parentElement).toHaveClass('text-warning', 'leading-body');
     expect(el.querySelector('.text-danger')).toBeNull();
   });
 

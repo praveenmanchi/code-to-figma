@@ -3,7 +3,7 @@ import type { VariantProps } from 'class-variance-authority';
 import type { HTMLAttributes } from 'react';
 import { cn } from '../../lib/cn';
 
-/** Card container: white surface, default border, card radius. */
+/** Panel: raised ground, hairline edge, no shadow. */
 export const surfaceVariants = cva('bg-surface border rounded-card', {
   variants: {
     padding: { none: '', sm: 'p-3', md: 'p-4' },
@@ -17,5 +17,5 @@ export interface SurfaceProps extends HTMLAttributes<HTMLElement>, VariantProps<
 }
 
 export function Surface({ as: Tag = 'section', padding, border, className, ...rest }: SurfaceProps) {
-  return <Tag {...rest} className={cn(surfaceVariants({ padding, border }), className)} />;
+  return <Tag data-ui="panel" {...rest} className={cn(surfaceVariants({ padding, border }), className)} />;
 }

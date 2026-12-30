@@ -45,6 +45,9 @@ function checkFrames(frames: unknown): number {
   return frames.length;
 }
 
+/** The last message of a report that was stopped: nothing to add, only the undo step of the frames before it to end. */
+export const endsReport = ({ frames, items, options }: ReportPayload): boolean => frames?.length === 0 && items.length === 0 && !options.more && (options.placedIds?.length ?? 0) > 0 && options.pageId !== undefined;
+
 export function parseReportPayload(input: unknown): ReportPayload {
   if (!isRecord(input)) throw new Error('The report request is not a valid object.');
   const options = input.options;
@@ -57,7 +60,7 @@ export function parseReportPayload(input: unknown): ReportPayload {
     throw new Error('The unmatched list must be a list of names.');
   }
   input.items.forEach((item: unknown, i: number) => checkItem(item, i));
-  if (checkFrames(input.frames) + input.items.length === 0 && !(options.unmatched === true && input.unmatched.length > 0)) {
+  if (checkFrames(input.frames) + input.items.length === 0 && !endsReport(input as unknown as ReportPayload) && !(options.unmatched === true && input.unmatched.length > 0)) {
     throw new Error('There is nothing to put in the report.');
   }
   return input as unknown as ReportPayload;

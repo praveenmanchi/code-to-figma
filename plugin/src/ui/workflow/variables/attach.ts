@@ -5,14 +5,14 @@ import { valueFitsType } from '../../../core/recommend/writable';
 import { findVariable } from '../../../core/variables/resolve';
 import type { CompareTarget, VariableCatalog } from '../../../shared/spec';
 import { targetModeKey, targetModeName } from '../target';
-import { sameShown, slotType } from './edits';
+import { sameShown } from './edits';
 import { editKey, withPending } from './pending';
 import type { Edits } from './pending';
 import { pointsAt } from './picker';
 import { columnOf, currentValue, slotOf, writerOf } from './rows';
 import type { Column, SlotResult, ViewInput } from './rows';
 import type { VariableEdit } from './types';
-import { shownRaw } from './values';
+import { shownRaw, slotType } from './values';
 import { variantKeyOf, variantOptions } from './variants';
 
 export interface Attached {
@@ -73,10 +73,27 @@ function attachOne(edit: VariableEdit, { columns, catalog }: ViewInput, find: Fi
   return { ...rest, ...(before ? { before } : {}), after, slot, target, modeName: targetModeName(target), key: editKey(slot.key, targetModeKey(target)) };
 }
 
-/** Two variables can have become one, and an alias can lead back to its own variable by now. */
-function clashes(edit: VariableEdit, edits: Edits, catalog: VariableCatalog): boolean {
-  if (edit.write.type !== 'alias' || edit.slot.kind !== 'existing') return false;
-  return pointsAt(withPending(catalog, edits, edit.target), findVariable(catalog, edit.write.id), edit.slot.variableId, edit.target);
+interface Live {
+  /** As it is stored. */
+  readonly key: string;
+  readonly edit: VariableEdit;
+  readonly now: VariableEdit;
+}
+
+const editsOf = (live: readonly Live[]): Edits => Object.fromEntries(live.map(({ now }) => [now.key, now]));
+
+/**
+ * The last edit whose alias leads back to its own variable: two variables can have become one, or point at each other by
+ * now. Looked up with all the edits: what one of them points at may have been changed by another one, before or after it.
+ */
+function circular(live: readonly Live[], catalog: VariableCatalog): Live | undefined {
+  const edits = editsOf(live);
+  const targets = new Map(live.map(({ now }) => [targetModeKey(now.target), now.target]));
+  const pending = new Map([...targets].map(([mode, target]) => [mode, withPending(catalog, edits, target)]));
+  return [...live].reverse().find(({ now: { write, slot, target } }) => {
+    const seen = pending.get(targetModeKey(target)) ?? catalog;
+    return write.type === 'alias' && slot.kind === 'existing' && pointsAt(seen, findVariable(seen, write.id), slot.variableId, target);
+  });
 }
 
 /** Stored under a key of its own, so that no shown or other hidden edit replaces it. */
@@ -89,11 +106,17 @@ export function attachEdits(input: ViewInput): Attached {
   const entries = Object.entries(input.edits);
   if (entries.length === 0 || input.columns.length === 0) return { edits: {}, hidden: input.edits };
   const find = placeFinder({ ...input, edits: {} });
-  return entries.reduce<Attached>((acc, [key, edit]) => {
+  const start: { readonly live: readonly Live[]; readonly hidden: Edits } = { live: [], hidden: {} };
+  const found = entries.reduce((acc, [key, edit]) => {
     const now = attachOne(edit, input, find);
     if (now === 'done') return acc;
-    if (!now || clashes(now, acc.edits, input.catalog)) return { ...acc, hidden: hide(acc.hidden, key, edit) };
+    if (!now) return { ...acc, hidden: hide(acc.hidden, key, edit) };
     // Layers that share a variable by now also share its value: the later edit counts, as when it is edited twice.
-    return { ...acc, edits: { ...acc.edits, [now.key]: now } };
-  }, { edits: {}, hidden: {} });
+    return { ...acc, live: [...acc.live.filter((l) => l.now.key !== now.key), { key, edit, now }] };
+  }, start);
+  const settle = ({ live, hidden }: typeof start): Attached => {
+    const back = circular(live, input.catalog);
+    return back ? settle({ live: live.filter((l) => l !== back), hidden: hide(hidden, back.key, back.edit) }) : { edits: editsOf(live), hidden };
+  };
+  return settle(found);
 }

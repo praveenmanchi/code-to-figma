@@ -37,3 +37,12 @@ describe('codeItems', () => {
     expect(codeItems(none, picture(32))).toEqual([]);
   });
 });
+
+describe('a variant the code does not have', () => {
+  const missing = { ...column, missingVariant: ['Secondary'] };
+  it('is neither a match nor a different height', () => {
+    expect(columnStatus(missing, picture(17))).toEqual({ tone: 'subtle', text: 'No Secondary in code', short: 'No Secondary in code' });
+    expect(columnStatus({ ...missing, differs: 1 }, picture(17)).short).toBe('1 difference');
+    expect(codeItems(missing, picture(17))[0]).toMatchObject({ text: '32 in code, 17 when run', differs: false });
+  });
+});

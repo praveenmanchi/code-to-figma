@@ -9,7 +9,7 @@ import type { AppState, CodeSource, StepId, TokenStatus } from './model';
 import { withSources } from './savedSetup';
 import type { FileSetup } from './savedSetup';
 
-export { configuredSources, folderOf, initialState, isRemovableSource, knownFigmaComponents, libraryLoaded, mappingSources, modeCollectionOf, readyIndexes } from './model';
+export { configuredSources, folderOf, folderWarning, initialState, isRemovableSource, knownFigmaComponents, libraryLoaded, mappingSources, modeCollectionOf, readyIndexes } from './model';
 export type { AppState, CodeSource, PickedFiles, SourceReader, SourceState, StepId, TokenStatus } from './model';
 
 const SETTINGS_KEYS = [

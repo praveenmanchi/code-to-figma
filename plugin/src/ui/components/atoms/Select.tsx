@@ -16,8 +16,8 @@ export function Select({ className, invalid = false, children, ...rest }: Select
         {...rest}
         aria-invalid={invalid || undefined}
         className={cn(
-          'w-full h-9 pl-3 pr-8 text-body truncate appearance-none rounded-control border bg-surface text-default outline-none hover:border-hover focus:border-focus disabled:bg-subtle disabled:text-muted',
-          invalid ? 'border-danger-strong' : 'border-default',
+          'w-full h-9 pl-3 pr-8 text-body truncate appearance-none rounded-control border bg-subtle text-default outline-2 -outline-offset-1 outline-transparent focus-visible:outline-focus hover:border-hover disabled:opacity-55 disabled:cursor-not-allowed',
+          invalid ? 'border-danger-strong' : 'border-field',
         )}
       >
         {children}

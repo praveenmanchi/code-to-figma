@@ -5,18 +5,20 @@ import { useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { cn } from '../../lib/cn';
 import { LineIcon } from '../atoms';
+import { MiddleText } from '../molecules';
 import { OptionPickerPopover } from './OptionPickerPopover';
 import type { PickerOption } from './pickerModel';
 
 export type { PickerOption } from './pickerModel';
 
-const trigger = cva('min-w-0 flex items-center gap-2 text-left transition-colors disabled:opacity-40 disabled:cursor-not-allowed', {
+const trigger = cva('min-w-0 flex items-center gap-2 text-left transition-[background-color,border-color,color] duration-(--dur-micro) disabled:opacity-55 disabled:cursor-not-allowed', {
   variants: {
     look: {
-      field: 'w-full h-9 px-3 max-lg:px-2.5 max-lg:gap-1 rounded-control border bg-surface hover:border-hover aria-expanded:border-focus',
-      link: 'h-6 px-1.5 rounded-control-sm text-body text-brand hover:bg-subtle',
+      field: 'w-full h-9 px-3 rounded-control border bg-subtle hover:border-hover aria-expanded:border-focus',
+      link: 'h-6 px-1.5 rounded-control-sm text-body text-brand hover:bg-header',
     },
-    invalid: { true: 'border-danger-strong', false: 'border-default' },
+    dense: { true: 'sm:max-lg:px-1.5', false: '' },
+    invalid: { true: 'border-danger-strong', false: 'border-field' },
   },
 });
 
@@ -50,23 +52,26 @@ export interface OptionPickerProps {
   /** Id of the text that explains what is wrong. */
   describedBy?: string;
   look?: 'field' | 'link';
+  /** Less space at the sides between 640 and 1024 px, for narrow table columns. */
+  dense?: boolean;
   className?: string;
 }
 
 function TriggerText({ value, placeholder, look }: Pick<OptionPickerProps, 'value' | 'placeholder' | 'look'>) {
   if (look === 'link') return <>{placeholder}</>;
   return (
-    <>
-      <span className="flex-1 min-w-0">
-        <span className={cn('block truncate', value ? 'text-default' : 'text-body text-muted', value?.mono ? 'text-code font-mono' : 'text-body')}>{value?.label ?? placeholder}</span>
+    <span className="@container flex-1 min-w-0 flex items-center gap-2 max-lg:gap-1">
+      <span className={cn('flex-1 min-w-0', value ? 'text-default' : 'text-muted', value?.mono ? 'text-code font-mono sm:max-lg:text-caption' : 'text-body')}>
+        {value?.mono ? <MiddleText text={value.label} /> : <span className="block truncate">{value?.label ?? placeholder}</span>}
       </span>
-      <LineIcon name="caret-down" className="text-muted" />
-    </>
+      {/* In a narrow column the room goes to the file name. */}
+      <LineIcon name="caret-down" className={cn('text-muted', value?.mono && '@max-[140px]:hidden')} />
+    </span>
   );
 }
 
 export function OptionPicker(props: OptionPickerProps): JSX.Element {
-  const { label, value, placeholder, options, onPick, allowRepick = false, onClear, emptyText, invalid = false, describedBy, look = 'field', className } = props;
+  const { label, value, placeholder, options, onPick, allowRepick = false, onClear, emptyText, invalid = false, describedBy, look = 'field', dense = false, className } = props;
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const clearable = Boolean(onClear && value);
@@ -100,7 +105,7 @@ export function OptionPicker(props: OptionPickerProps): JSX.Element {
         title={value?.title}
         onClick={() => setOpen((o) => !o)}
         onKeyDown={onKeyDown}
-        className={cn(trigger({ look, invalid }), className)}
+        className={cn(trigger({ look, dense, invalid }), className)}
       >
         <TriggerText value={value} placeholder={placeholder} look={look} />
       </button>

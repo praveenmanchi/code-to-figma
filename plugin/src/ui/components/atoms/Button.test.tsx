@@ -42,6 +42,24 @@ describe('Button', () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
+  it('can keep the focus while it is loading, and still does nothing', () => {
+    const onClick = vi.fn();
+    const { rerender } = render(<Button keepFocus onClick={onClick}>Scan again</Button>);
+    const btn = screen.getByRole('button');
+    btn.focus();
+    rerender(<Button keepFocus loading onClick={onClick}>Scan again</Button>);
+    expect(btn).toHaveFocus();
+    expect(btn).toBeEnabled();
+    expect(btn).toHaveAttribute('aria-disabled', 'true');
+    expect(btn).toHaveAttribute('aria-busy', 'true');
+    fireEvent.click(btn);
+    expect(onClick).not.toHaveBeenCalled();
+    rerender(<Button keepFocus onClick={onClick}>Scan again</Button>);
+    expect(btn).not.toHaveAttribute('aria-disabled');
+    fireEvent.click(btn);
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
   it('omits aria-busy when not loading and fires onClick', () => {
     const onClick = vi.fn();
     render(<Button onClick={onClick}>Run</Button>);

@@ -39,10 +39,10 @@ const MIN_SIDE_COLUMN = 104;
 const tableWidth = (size: ViewSize, sides: number): number => Math.max(ROW_WIDTH[size], PART_COLUMN + MIN_SIDE_COLUMN * sides);
 
 
-function Drawing({ label, children }: { label: string; children: ReactNode }) {
+function Drawing({ label, height, children }: { label: string; height: number; children: ReactNode }) {
   return (
-    <figure className="flex-1 min-w-0 flex flex-col items-center gap-2 px-2 py-3">
-      <div className="flex-1 flex items-center justify-center max-w-full overflow-hidden">{children}</div>
+    <figure className="flex-auto basis-0 min-w-0 flex flex-col gap-1">
+      <div className="flex items-center justify-center min-h-20 p-2 rounded-control bg-stage overflow-hidden" style={{ height }}>{children}</div>
       <figcaption><Text variant="caption" tone="subtle">{label}</Text></figcaption>
     </figure>
   );
@@ -63,19 +63,21 @@ export function SideBySide({ columns, rows, size }: Omit<LayoutProps, 'active'> 
   const exported = useFigmaPictures();
   const figma = columns.map((c) => realBox(c.figma.box, exported(c)));
   const scale = fitScale([...figma, ...code], 2, cellSpace(size, small ? 2 : columns.length, small ? 72 : 96));
+  // The same height for every drawing, so that the rows line up across the modes.
+  const height = Math.ceil(Math.max(0, ...[...figma, ...code].map((b) => b.height)) * scale) + 24;
   return (
-    <div className={small ? 'flex flex-col gap-3' : 'flex gap-3'}>
+    <div className={small ? 'flex flex-col gap-5' : 'flex gap-4'}>
       {columns.map((c, i) => (
-        <section key={c.id} aria-label={c.modeName} className="flex-1 min-w-0 flex flex-col rounded-card bg-subtle overflow-hidden">
-          <div className="flex flex-col px-3 pt-3">
+        <section key={c.id} aria-label={c.modeName} className="flex-1 min-w-0 flex flex-col gap-2">
+          <div className="flex flex-col">
             <Text weight="medium" truncate>{c.modeName}</Text>
             <Text variant="caption" tone="subtle" truncate title={c.fileName}>{c.fileName}</Text>
           </div>
-          <div className={small ? 'flex' : 'flex-1 flex flex-col'}>
-            <Drawing label="Figma"><CodePreview box={figma[i]} scale={scale} picture={exported(c)} /></Drawing>
-            <Drawing label={picture(c)?.status === 'ready' ? 'Real component' : 'Code'}><CodePreview box={code[i]} scale={scale} picture={picture(c)} /></Drawing>
+          <div className={small ? 'flex gap-2' : 'flex flex-col gap-3'}>
+            <Drawing label="Figma" height={height}><CodePreview box={figma[i]} scale={scale} picture={exported(c)} /></Drawing>
+            <Drawing label={picture(c)?.status === 'ready' ? 'Real component' : 'Code'} height={height}><CodePreview box={code[i]} scale={scale} picture={picture(c)} /></Drawing>
           </div>
-          <Text variant="caption" tone={status(c, picture(c), rows, i).tone} className="px-3 pb-3">{status(c, picture(c), rows, i).text}</Text>
+          <Text variant="caption" tone={status(c, picture(c), rows, i).tone}>{status(c, picture(c), rows, i).text}</Text>
         </section>
       ))}
     </div>
@@ -83,7 +85,7 @@ export function SideBySide({ columns, rows, size }: Omit<LayoutProps, 'active'> 
 }
 
 const FIGMA_LAYER = 'figma';
-const LAYER_COLORS = ['var(--c2f-blue-600)', 'var(--c2f-red-600)', 'var(--c2f-green-600)', 'var(--c2f-purple-600)', 'var(--c2f-orange-700)'];
+const LAYER_COLORS = ['var(--c2f-layer-1)', 'var(--c2f-layer-2)', 'var(--c2f-layer-3)', 'var(--c2f-layer-4)', 'var(--c2f-layer-5)'];
 
 interface Layer {
   readonly id: string;
@@ -125,8 +127,8 @@ export function Layered({ columns, active, size }: LayoutProps): JSX.Element {
   const toggle = (id: string, on: boolean): void => setPicked({ mode: active.id, ids: new Set(on ? [...shown, id] : [...shown].filter((s) => s !== id)) });
   return (
     <div className="flex flex-col gap-4">
-      <div role="img" aria-label={visible.length > 0 ? `On top of each other: ${visible.map((l) => l.label).join(', ')}` : 'No layer is shown'} className="grid place-items-center min-h-[240px] max-sm:min-h-[160px] p-4 rounded-card bg-subtle overflow-hidden">
-        {visible.length === 0 && <Text tone="subtle">Turn on a layer below.</Text>}
+      <div role="img" aria-label={visible.length > 0 ? `On top of each other: ${visible.map((l) => l.label).join(', ')}` : 'No layer is shown'} className="grid place-items-center min-h-[240px] max-sm:min-h-[160px] p-4 rounded-control bg-stage overflow-hidden">
+        {visible.length === 0 && <Text tone="inherit" className="text-on-stage">Turn on a layer below.</Text>}
         {visible.map((l) => (
           <span key={l.id} className="col-start-1 row-start-1 flex" style={{ opacity: outlines || l.id === FIGMA_LAYER ? 1 : opacity / 100 }}>
             <CodePreview box={l.box} scale={scale} picture={l.picture} outline={outlines ? l.color : undefined} />
@@ -138,7 +140,7 @@ export function Layered({ columns, active, size }: LayoutProps): JSX.Element {
           <span key={l.id} className="flex items-center gap-2">
             <Checkbox checked={shown.has(l.id)} onChange={(on) => toggle(l.id, on)} label={`Show ${l.label}`} />
             <span aria-hidden="true" className="flex items-center gap-1.5 cursor-pointer" onClick={() => toggle(l.id, !shown.has(l.id))}>
-              {outlines && <span className="w-2.5 h-2.5 rounded-pill" style={{ backgroundColor: l.color }} />}
+              {outlines && <span className="w-2.5 h-2.5 rounded-round" style={{ backgroundColor: l.color }} />}
               <Text>{l.label}</Text>
             </span>
           </span>
@@ -147,7 +149,7 @@ export function Layered({ columns, active, size }: LayoutProps): JSX.Element {
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
         <label className="flex items-center gap-3">
           <Text tone="subtle">Code opacity</Text>
-          <input type="range" min={0} max={100} step={5} value={opacity} disabled={outlines} onChange={(e) => setOpacity(Number(e.target.value))} className="w-40 accent-black disabled:opacity-40" />
+          <input type="range" min={0} max={100} step={5} value={opacity} disabled={outlines} onChange={(e) => setOpacity(Number(e.target.value))} className="w-40 accent-(--c2f-accent) disabled:opacity-55" />
           <Text variant="caption" mono className="w-10">{opacity}%</Text>
         </label>
         <span className="flex items-center gap-2">
@@ -162,9 +164,9 @@ export function Layered({ columns, active, size }: LayoutProps): JSX.Element {
 /** The padding as shaded strips inside the edges of the component. */
 function Spacing({ box, scale }: { box: SpecBox; scale: number }): JSX.Element {
   const px = (n: number): number => Math.round(n * scale * 100) / 100;
-  const strip = 'absolute bg-brand opacity-20';
+  const strip = 'absolute bg-spacing opacity-20';
   return (
-    <span aria-hidden="true" className="relative inline-flex shrink-0 overflow-hidden border border-focus" style={{ width: px(box.width), height: px(box.height), borderRadius: px(box.radius) }}>
+    <span aria-hidden="true" className="relative inline-flex shrink-0 overflow-hidden border border-spacing" style={{ width: px(box.width), height: px(box.height), borderRadius: px(box.radius) }}>
       <span className={`${strip} inset-y-0 left-0`} style={{ width: px(box.paddingX) }} />
       <span className={`${strip} inset-y-0 right-0`} style={{ width: px(box.paddingX) }} />
       {box.paddingY !== undefined && <span className={`${strip} top-0`} style={{ left: px(box.paddingX), right: px(box.paddingX), height: px(box.paddingY) }} />}
@@ -209,11 +211,11 @@ export function ByPart({ columns, active, size }: LayoutProps): JSX.Element {
   const width = tableWidth(size, sides.length);
   const scale = fitScale(sides.map((s) => s.side.box), 1.75, { width: (width - PART_COLUMN) / sides.length - 32, height: 88 });
   return (
-    <div role="region" aria-label="Parts" tabIndex={0} className="overflow-x-auto rounded-card border border-default">
+    <div role="region" aria-label="Parts" tabIndex={0} className="overflow-x-auto">
       <table className="w-full table-fixed border-collapse" style={{ minWidth: width }}>
         <caption className="sr-only">Parts of the component in Figma and in code</caption>
         <thead>
-          <tr className="bg-header border-b border-default text-left">
+          <tr className="border-b border-default text-left">
             <th scope="col" className="w-20 px-3 py-2 text-caption font-medium">Part</th>
             {sides.map((s) => <th key={s.id} scope="col" className="px-3 py-2 text-caption font-medium [overflow-wrap:anywhere]">{s.label}</th>)}
           </tr>
@@ -225,7 +227,7 @@ export function ByPart({ columns, active, size }: LayoutProps): JSX.Element {
               {sides.map((s) => (
                 <td key={s.id} className="p-2">
                   {/* A white label is only readable on its own background. */}
-                  <span className="flex items-center justify-center min-h-20 p-2 rounded-control bg-subtle overflow-hidden" style={p.part === 'text' ? { backgroundColor: s.side.box.background } : undefined}>
+                  <span className="flex items-center justify-center min-h-20 p-2 rounded-control bg-stage overflow-hidden" style={p.part === 'text' ? { backgroundColor: s.side.box.background } : undefined}>
                     {p.part ? <CodePreview box={s.side.box} scale={scale} part={p.part} picture={s.picture} /> : <Spacing box={s.side.box} scale={scale} />}
                   </span>
                   <Text variant="caption" tone="subtle" className="block pt-1 text-center">{detailOf(p, s.side)}</Text>

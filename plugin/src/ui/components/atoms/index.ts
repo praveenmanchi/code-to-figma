@@ -6,6 +6,8 @@ export { Checkbox } from './Checkbox';
 export type { CheckboxProps, CheckboxValue } from './Checkbox';
 export { Icon, ICONS } from './Icon';
 export type { IconLeading, IconName, IconProps } from './Icon';
+export { KeyButton } from './KeyButton';
+export type { KeyButtonProps } from './KeyButton';
 export { LineIcon } from './LineIcon';
 export type { LineIconProps } from './LineIcon';
 export type { LineIconName } from './lineIcons';

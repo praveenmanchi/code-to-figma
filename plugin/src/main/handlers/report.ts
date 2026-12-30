@@ -5,7 +5,7 @@ import { buildPerComponent, buildSingle } from '../report/build';
 import { buildFrames } from '../report/frames';
 import { loadReportFonts } from '../report/fonts';
 import { LAYOUT, startX } from '../report/theme';
-import { parseReportPayload } from '../report/validate';
+import { endsReport, parseReportPayload } from '../report/validate';
 
 export const DEFAULT_PAGE_NAME = 'Audits';
 
@@ -53,6 +53,10 @@ function build(fonts: ReportFonts, valid: ReportPayload): FrameNode[] {
 
 export async function placeReport(payload: ReportPayload): Promise<{ pageId: string; frameIds: string[] }> {
   const valid = parseReportPayload(payload);
+  if (endsReport(valid)) {
+    figma.commitUndo();
+    return { pageId: valid.options.pageId ?? '', frameIds: [] };
+  }
   const fonts = await loadReportFonts();
   const previousPage = figma.currentPage;
   const { page, created } = await resolvePage(valid.options);

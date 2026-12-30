@@ -8,12 +8,12 @@ describe('Icon', () => {
     const el = container.firstElementChild as HTMLElement;
     expect(el).toHaveAttribute('aria-hidden', 'true');
     expect(el).not.toHaveAttribute('role');
-    expect(el).toHaveTextContent('✓');
+    expect(el.querySelector('svg')).toHaveAttribute('data-icon', 'check');
   });
 
   it('exposes role img with a label', () => {
     render(<Icon name="logo" label="Code to Figma" />);
-    expect(screen.getByRole('img', { name: 'Code to Figma' })).toHaveTextContent('✦');
+    expect(screen.getByRole('img', { name: 'Code to Figma' }).querySelector('svg')).toHaveAttribute('data-icon', 'logo');
   });
 
   it('keeps leading-none when the caller passes a font size', () => {

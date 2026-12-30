@@ -12,7 +12,8 @@ export interface NotedCode {
   readonly run?: CodeRun;
 }
 
-const list = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+/** "iOS, Android and Web". */
+export const listed = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
 export interface Notes {
   /** Always there; the number of lines stays the same while pictures are made. */
@@ -28,7 +29,7 @@ const messagesOf = (state: ReturnType<PictureOf>): readonly string[] => {
 
 /** The same message for several folders is one line. */
 function grouped(messages: readonly { readonly name: string; readonly text: string }[]): string[] {
-  return [...new Set(messages.map((m) => m.text))].map((text) => `${list(messages.filter((m) => m.text === text).map((m) => m.name))}: ${text}`);
+  return [...new Set(messages.map((m) => m.text))].map((text) => `${listed(messages.filter((m) => m.text === text).map((m) => m.name))}: ${text}`);
 }
 
 /** `slow`: pictures are taking long enough to say so. */
@@ -37,11 +38,11 @@ export function pictureNotes(columns: readonly NotedCode[], picture: PictureOf, 
   const run = states.filter((s) => s.state?.status === 'ready' || s.state?.status === 'loading').map((s) => s.name);
   const loading = states.filter((s) => s.state?.status === 'loading').map((s) => s.name);
   const drawn = states.filter((s) => s.state === undefined).map((s) => s.name);
-  const real = `${list(run)}: your real ${run.length > 1 ? 'components' : 'component'}, run from the code folder.`;
+  const real = `${listed(run)}: your real ${run.length > 1 ? 'components' : 'component'}, run from the code folder.`;
   return {
     standing: [
-      ...(run.length > 0 ? [slow && loading.length > 0 ? `${real} Still running: ${list(loading)}…` : real] : []),
-      ...(drawn.length > 0 ? [`${list(drawn)}: drawn from the values found in the code, which is not run.`] : []),
+      ...(run.length > 0 ? [slow && loading.length > 0 ? `${real} Still running: ${listed(loading)}…` : real] : []),
+      ...(drawn.length > 0 ? [`${listed(drawn)}: drawn from the values found in the code, which is not run.`] : []),
     ],
     problems: grouped(states.flatMap(({ name, state }) => messagesOf(state).map((text) => ({ name, text })))),
   };
@@ -62,33 +63,53 @@ function useSlow(loading: boolean): boolean {
 
 const Line = ({ children }: { children: string }): JSX.Element => <Text as="p" variant="caption" tone="subtle" className="[overflow-wrap:anywhere]">{children}</Text>;
 
-export function PictureNotes({ columns, picture }: { columns: readonly NotedCode[]; picture: PictureOf }): JSX.Element {
-  const slow = useSlow(columns.some((c) => picture(c)?.status === 'loading'));
-  const { standing, problems } = pictureNotes(columns, picture, slow);
-  return (
-    <div className="flex flex-col">
-      {standing.map((n) => <Line key={n}>{n}</Line>)}
-      <div aria-live="polite" className="flex flex-col">{problems.map((n) => <Line key={n}>{n}</Line>)}</div>
-    </div>
-  );
+interface PictureNotesProps {
+  columns: readonly NotedCode[];
+  picture: PictureOf;
 }
 
+/** Where the pictures of the code come from. */
+export function PictureSources({ columns, picture }: PictureNotesProps): JSX.Element {
+  const slow = useSlow(columns.some((c) => picture(c)?.status === 'loading'));
+  return <>{pictureNotes(columns, picture, slow).standing.map((n) => <Line key={n}>{n}</Line>)}</>;
+}
+
+export function PictureProblems({ columns, picture }: PictureNotesProps): JSX.Element {
+  return <div aria-live="polite" className="flex flex-col">{pictureNotes(columns, picture, false).problems.map((n) => <Line key={n}>{n}</Line>)}</div>;
+}
+
+export function PictureNotes(props: PictureNotesProps): JSX.Element {
+  return <div className="flex flex-col"><PictureSources {...props} /><PictureProblems {...props} /></div>;
+}
+
+type FigmaColumns = readonly { readonly modeName?: string; readonly figmaPicture?: FigmaPictureRequest }[];
+
 /** Where the Figma side comes from: exported by Figma, or drawn, and then why. */
-export function figmaNotes(columns: readonly { readonly modeName?: string; readonly figmaPicture?: FigmaPictureRequest }[], exported: FigmaPictureOf): string[] {
+function figmaParts(columns: FigmaColumns, exported: FigmaPictureOf): Notes {
   const states = columns.map((c) => ({ name: c.modeName ?? '', edited: c.figmaPicture === undefined, state: exported(c) }));
   const notes = states.flatMap(({ state }) => (state?.status === 'ready' ? state.snapshot.notes : []));
   const failed = states.flatMap(({ name, state }) => (state?.status === 'failed' ? [{ name, reason: state.reason }] : []));
   // Only when some of several modes failed is it worth saying which.
-  const which = (reason: string): string => (failed.length === states.length ? '' : ` for ${list([...new Set(failed.filter((f) => f.reason === reason).map((f) => f.name))])}`);
-  return [
+  const which = (reason: string): string => (failed.length === states.length ? '' : ` for ${listed([...new Set(failed.filter((f) => f.reason === reason).map((f) => f.name))])}`);
+  const standing = [
     ...(states.some((s) => s.state !== undefined && s.state.status !== 'failed') ? ['Figma: your real component, exported from the file.'] : []),
     ...(states.some((s) => s.edited) ? ['Figma with your edits is drawn from the values, because they are not in the file yet.'] : []),
+  ];
+  const problems = [
     ...[...new Set(failed.map((f) => f.reason))].map((r) => `Figma${which(r)}: could not be exported, so it is drawn from its values. ${r}`),
     ...new Set(notes),
   ];
+  return { standing, problems };
 }
 
-export function FigmaNotes({ columns }: { columns: Parameters<typeof figmaNotes>[0] }): JSX.Element {
+export function figmaNotes(columns: FigmaColumns, exported: FigmaPictureOf): string[] {
+  const { standing, problems } = figmaParts(columns, exported);
+  return [...standing, ...problems];
+}
+
+/** `only`: the lines that say where the picture is from, or those about what went wrong. */
+export function FigmaNotes({ columns, only }: { columns: FigmaColumns; only?: keyof Notes }): JSX.Element {
   const exported = useFigmaPictures();
-  return <div className="flex flex-col">{figmaNotes(columns, exported).map((n) => <Line key={n}>{n}</Line>)}</div>;
+  const notes = only ? figmaParts(columns, exported)[only] : figmaNotes(columns, exported);
+  return <div className="flex flex-col">{notes.map((n) => <Line key={n}>{n}</Line>)}</div>;
 }

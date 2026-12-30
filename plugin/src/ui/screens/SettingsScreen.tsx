@@ -30,6 +30,7 @@ export function SettingsScreen({ api, onCancel, onSave }: SettingsScreenProps): 
   const libs = useLibraries();
   return (
     <Screen
+      onboarding
       footer={(
         <FooterBar message={readiness(state)}>
           <Button onClick={onCancel}>Cancel</Button>
